@@ -18,6 +18,21 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.7.1
+
+**Date:** 2026-11-30
+**Previous release:** v0.7.0
+
+### Summary
+
+`own/go-s7comm` requires go-s7comm v0.19.0 (was v0.17.1). The reference images (native Snap7, python-snap7), their pins, the container contract and the fixtures are unchanged.
+
+### Changed
+
+- `own/go-s7comm` requires go-s7comm v0.19.0; go-cotp v1.4.2 and go-tpkt v1.2.2 are unchanged. Between v0.17.1 and v0.19.0 go-s7comm's `server` gained `CheckRead` and `OnWrite` hooks (v0.18.0) and an admission decision, connection and request facts and hook refusals (v0.19.0); its client addresses timers and counters by element (v0.18.0). The adapter sets none of the new `server.Config` fields, so the `otfabric` image registers and serves the fixture's areas and answers as before. That image is published by the **Own stack (go-s7comm)** workflow from the latest go-s7comm release, outside this release.
+
+---
+
 ## v0.7.0
 
 **Date:** 2026-11-15
