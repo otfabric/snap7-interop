@@ -18,6 +18,22 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.7.2
+
+**Date:** 2026-12-04
+**Previous release:** v0.7.1
+
+### Summary
+
+The harness module moves to Go 1.26, the organisation's minimum. The reference images (native Snap7, python-snap7), their pins, the container contract and the fixtures are unchanged.
+
+### Changed
+
+- `go.mod` declares `go 1.26.0` (was 1.25.0). Consumers that run the self-tests of this release with `go-version-file` get Go 1.26.
+- CI tests Go 1.26 only (was 1.25 and 1.26), the CI, release and upstream workflows set up Go 1.26.x, and `versions.yaml` records tooling Go 1.26. `own/go-s7comm` already declared go 1.26.
+
+---
+
 ## v0.7.1
 
 **Date:** 2026-11-30
