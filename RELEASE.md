@@ -18,6 +18,25 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.7.4
+
+**Date:** 2026-12-05
+**Previous release:** v0.7.3
+
+### Summary
+
+`own/go-s7comm` requires go-s7comm v0.26.0 (was v0.25.0), which fixes GHSA-683g-rqf7-2h4g. The reference images (native Snap7, python-snap7), their pins, the container contract and the fixtures are unchanged.
+
+### Changed
+
+- `own/go-s7comm` requires go-s7comm v0.26.0; go-cotp v1.4.2 and go-tpkt v1.2.2 are unchanged. go-s7comm v0.26.0 gives the connections in their handshake, and the closing of refused connections, bounds the server owns whatever the listener's connections do in `RemoteAddr` or `Close`, queues refused connections up to a bound and pauses `Accept` at it (`AcceptPauses`), and reports nothing once `Close` has returned (`ObservationsAfterClose`); this is the fix of GHSA-683g-rqf7-2h4g (affected: v0.10.0 to v0.25.0). The adapter serves a TCP listener of its own and sets only `MaxPDUSize`: no `Logger`, hook or decision, and TCP connections close promptly, so the `otfabric` image registers and serves the fixture's areas and answers as before. The image itself is published by the **Own stack (go-s7comm)** workflow from the latest go-s7comm release, outside this release.
+
+### Correction to v0.7.3
+
+v0.7.3 said that go-s7comm v0.24.1 fixed GHSA-5fh9-xc3q-2gg6 and that v0.25.0 was past it. That fix was incomplete: GHSA-683g-rqf7-2h4g (affected: go-s7comm v0.10.0 to v0.25.0) is fixed in go-s7comm v0.26.0, which this release requires. Like GHSA-5fh9-xc3q-2gg6, it concerns listeners whose connections block, panic or end their goroutine in `RemoteAddr` or `Close`, which the adapter's TCP listener does not.
+
+---
+
 ## v0.7.3
 
 **Date:** 2026-12-05
