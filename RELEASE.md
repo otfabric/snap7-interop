@@ -18,6 +18,21 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.7.3
+
+**Date:** 2026-12-05
+**Previous release:** v0.7.2
+
+### Summary
+
+`own/go-s7comm` requires go-s7comm v0.25.0 (was v0.19.0), past GHSA-5fh9-xc3q-2gg6 (fixed in go-s7comm v0.24.1). The reference images (native Snap7, python-snap7), their pins, the container contract and the fixtures are unchanged.
+
+### Changed
+
+- `own/go-s7comm` requires go-s7comm v0.25.0; go-cotp v1.4.2 and go-tpkt v1.2.2 are unchanged. Between v0.19.0 and v0.25.0 go-s7comm's `server` bounds the connections in their COTP handshake, overall and per source (v0.20.0 to v0.22.0), counts and abandons application code at `Close` (v0.23.0, v0.24.0), calls no method of an accepted connection on the accept loop (v0.24.1, GHSA-5fh9-xc3q-2gg6), and bounds `Close` by `Config.CloseTimeout`, 5 s by default (v0.25.0). The adapter serves a TCP listener of its own (`net.ListenConfig`) and sets only `MaxPDUSize`: no `Logger`, hook or decision, and TCP connections close promptly, so the `otfabric` image registers and serves the fixture's areas and answers as before. GHSA-5fh9-xc3q-2gg6 concerns listeners whose connections block, panic or end their goroutine in `RemoteAddr` or `Close`, which a TCP listener does not. The image itself is published by the **Own stack (go-s7comm)** workflow from the latest go-s7comm release, outside this release.
+
+---
+
 ## v0.7.2
 
 **Date:** 2026-12-04
