@@ -93,7 +93,10 @@ against two servers and writes `reports/<fixture>/` and `reports/results.json`
 (interop-result-v1, one result `fixture.<id>` per fixture). A failing step that
 [tests/known-differences.tsv](../tests/known-differences.tsv) lists for the adapter that failed
 it is a `known-difference` with a waiver; an entry that no longer reproduces
-fails the run. Entries are classified differences, not bugs, each explained in
+fails the run. A step with items (a multi-item job) is waived item by item:
+each failing item needs its own row, `<step>.<item>`, with that item's
+outcome, every other item of the step must pass, and a failure of the job
+itself is never waived. Entries are classified differences, not bugs, each explained in
 [COMPATIBILITY.md](COMPATIBILITY.md). The references have no entry.
 
 ## Fixture example

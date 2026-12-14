@@ -83,7 +83,9 @@ def load_known(path):
     rows = []
     for row in csv.reader(lines, delimiter="\t"):
         adapter, fixture, step, outcome, evidence = row[:5]
-        rows.append({"adapter": adapter, "fixture": fixture, "step": int(step), "outcome": outcome,
+        index, _, item = step.partition(".")
+        rows.append({"adapter": adapter, "fixture": fixture, "step": int(index),
+                     "item": int(item) if item else None, "outcome": outcome,
                      "evidence": evidence, "reason": row[5] if len(row) > 5 else "",
                      "id": "%s.%s.%s" % (adapter, fixture, step), "reproduced": False})
     return rows
@@ -108,15 +110,31 @@ def reason_of(report, outcome):
 
 
 def known_difference(fixture, report, adapters, known):
-    """The known-differences rows that explain every failing step, or None."""
+    """The known-differences rows that explain every failing step, or None.
+
+    A step with items (a multi-item job) is explained only item by item: each
+    failing item needs a row <step>.<item> with its outcome, and every item
+    without one must pass. A row for the whole step never covers its items.
+    """
     failing = list(failing_steps(report))
     if not failing:
         return None
     matched = []
     for side, step in failing:
         adapter = adapters[SIDES.index(side)]
-        row = next((r for r in known if r["adapter"] == adapter and r["fixture"] == fixture
-                    and r["step"] == step["index"] and r["outcome"] == step["outcome"]), None)
+        rows = [r for r in known if r["adapter"] == adapter and r["fixture"] == fixture and r["step"] == step["index"]]
+        items = step.get("items")
+        if items:
+            bad = [(j, it) for j, it in enumerate(items) if not it.get("pass")]
+            if step.get("error") and not bad:
+                return None  # the job failed, not an item
+            for j, it in bad:
+                row = next((r for r in rows if r["item"] == j and r["outcome"] == it["outcome"]), None)
+                if row is None:
+                    return None
+                matched.append(row)
+            continue
+        row = next((r for r in rows if r["item"] is None and r["outcome"] == step["outcome"]), None)
         if row is None:
             return None
         matched.append(row)
@@ -137,7 +155,7 @@ def result_of(fixture, ms, report, roles=None, adapters=("native", "python"), kn
             for r in rows:
                 r["reproduced"] = True
             res.update(outcome="known-difference", waiver=rows[0]["id"],
-                       reason="; ".join("%s step %d: %s" % (r["adapter"], r["step"], r["reason"] or r["outcome"]) for r in rows))
+                       reason="; ".join("%s step %s: %s" % (r["adapter"], r["id"].split(".", 2)[2], r["reason"] or r["outcome"]) for r in rows))
             return res
     if res["outcome"] != "pass":
         res["reason"] = reason_of(report, res["outcome"])

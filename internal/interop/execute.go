@@ -476,7 +476,12 @@ func executeListBlocks(c *s7client.Conn, step StepResult, exp Expectation) StepR
 	}
 	got := make([]string, len(types))
 	for i, t := range types {
-		got[i] = fmt.Sprintf("%s=%d", t, counts[t])
+		n, ok := counts[t]
+		if !ok {
+			got[i] = t + "=missing" // never a zero for a type the server did not list
+			continue
+		}
+		got[i] = fmt.Sprintf("%s=%d", t, n)
 	}
 	step.BytesHex = strings.Join(got, ",")
 	step.Pass = outcome == exp.WantOutcome && step.BytesHex == step.WantHex

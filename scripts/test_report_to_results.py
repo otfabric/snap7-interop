@@ -55,6 +55,10 @@ RO_STEP = {"index": 1, "operation": "rejected-write", "outcome": "write-protecte
 KNOWN = "# comment\notfabric\tread-only-reject\t1\twrite-protected\thttps://example.org/pr/16\t0x03 vs 0x0A\n"
 
 
+KNOWN_ITEMS = ("otfabric\tmulti-item-read-only\t0.1\twrite-protected\thttps://example.org/19\t0x03\n"
+               "otfabric\tmulti-item-read-only\t0.2\twrite-protected\thttps://example.org/19\t0x03\n")
+
+
 class Convert(unittest.TestCase):
     def test_a_pass_is_valid_and_passes(self):
         doc = convert(report("pass"))
@@ -126,6 +130,47 @@ class Convert(unittest.TestCase):
     def test_known_differences_of_adapters_not_in_the_run_are_ignored(self):
         doc = convert(report("pass"), known=KNOWN)
         self.assertNotIn("waivers", doc)
+
+    def multi(self, *outcomes, error="item 1: write-protected"):
+        """A multi-write step of the otfabric side whose items answered outcomes."""
+        want = ["success", "address-out-of-range", "address-out-of-range", "success"]
+        items = [{"outcome": o, "wantOutcome": w, "pass": o == w} for o, w in zip(outcomes, want)]
+        step = {"index": 0, "operation": "multi-write", "outcome": "write-protected", "pass": False,
+                "error": error, "items": items}
+        rep = report("fail", fixtureId="multi-item-read-only", python={"steps": [step]})
+        return convert(report("pass"), rep, servers=(("native", None), ("otfabric", "own:dev")), known=KNOWN_ITEMS)
+
+    def test_listed_items_are_a_known_difference(self):
+        doc = self.multi("success", "write-protected", "write-protected", "success")
+        res = doc["results"][1]
+        self.assertEqual((res["outcome"], res["waiver"]), ("known-difference", "otfabric.multi-item-read-only.0.1"))
+        self.assertTrue(all(w["reproduced"] for w in doc["waivers"]))
+        self.assertEqual(interop_result.problems(doc), [])
+
+    # Regression: the waiver matched the step's first differing outcome, so a
+    # third item failing for another reason was hidden as a known difference.
+    def test_an_unlisted_failing_item_is_a_failure(self):
+        doc = self.multi("success", "write-protected", "write-protected", "protocol-failure")
+        self.assertEqual(doc["results"][1]["outcome"], "fail")
+        doc = self.multi("success", "write-protected", "protocol-failure", "success")
+        self.assertEqual(doc["results"][1]["outcome"], "fail")
+
+    def test_a_listed_item_that_passes_is_a_stale_waiver(self):
+        doc = self.multi("success", "write-protected", "address-out-of-range", "success")
+        self.assertEqual(doc["results"][1]["outcome"], "known-difference")
+        self.assertTrue(any("stale waiver" in p for p in interop_result.problems(doc)))
+
+    def test_a_step_row_does_not_cover_items(self):
+        step = {"index": 0, "operation": "multi-write", "outcome": "write-protected", "pass": False,
+                "items": [{"outcome": "write-protected", "wantOutcome": "address-out-of-range", "pass": False}]}
+        rep = report("fail", fixtureId="multi-item-read-only", python={"steps": [step]})
+        known = "otfabric\tmulti-item-read-only\t0\twrite-protected\thttps://example.org\tstep row\n"
+        doc = convert(report("pass"), rep, servers=(("native", None), ("otfabric", "own:dev")), known=known)
+        self.assertEqual(doc["results"][1]["outcome"], "fail")
+
+    def test_a_failed_job_is_not_covered_by_item_rows(self):
+        doc = self.multi("success", "address-out-of-range", "address-out-of-range", "success", error="WriteMulti: EOF")
+        self.assertEqual(doc["results"][1]["outcome"], "fail")
 
     def test_parse_servers(self):
         self.assertEqual(rr.parse_servers("native=a:1,otfabric=b:2"), (("native", "a:1"), ("otfabric", "b:2")))

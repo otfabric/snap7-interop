@@ -18,6 +18,26 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.9.1
+
+**Date:** 2026-12-14
+**Previous release:** v0.9.0
+
+### Summary
+
+Two false passes in the harness of v0.9.0 are fixed, found in review: a waiver for a multi-item step could hide an item failing for another reason, and the probe accepted a block-list answer that was not one, or that left block types out. The images, the fixtures and the container contract are unchanged.
+
+### Fixed
+
+- **Known differences of a multi-item step are matched item by item.** A row matched the outcome of the step's first differing item, so a step answering `success;write-protected;protocol-failure;success` was a known difference although its third item failed. A row now names one item, `<step>.<item>`; the step is a known difference only when each failing item has its row and every other item passes, and never when the job itself failed. A row for a whole step does not cover its items, and `make validate` refuses one. `otfabric multi-item-read-only` is listed as items `0.1` and `0.2`.
+- **interop-probe checks the block-list answer.** It took any user data answer: another function group or subfunction, or an answer listing only `DB=3`, and the runner took the types not listed as 0, so `block-list` passed. Now the answer must be ROSCTR 7 with the parameter of a list-blocks answer (group block functions, subfunction list blocks), and list each of the seven block types exactly once (entry `0x30`, no unknown or repeated type, no bytes left over), as both references and the recorded CPUs do; otherwise it is a protocol failure. A type the answer leaves out is never counted as 0.
+
+### Tests
+
+- `scripts/test_report_to_results.py`: listed items, an unlisted failing item, a stale item row, a step row against items, a failed job. `internal/s7client/items_test.go`: 19 block-list answers. `TestRunEndpoint_listBlocksIncomplete`.
+
+---
+
 ## v0.9.0
 
 **Date:** 2026-12-14

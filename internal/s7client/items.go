@@ -254,8 +254,11 @@ func DialPDU(addr string, rack, slot, pduSize int, timeout time.Duration) (*Conn
 var BlockTypes = map[byte]string{0x38: "OB", 0x41: "DB", 0x42: "SDB", 0x43: "FC", 0x44: "SFC", 0x45: "FB", 0x46: "SFB"}
 
 // ListBlocks asks for the block list (user data, block functions, list
-// blocks) and returns the count of each block type. A server that does not
-// serve it answers with an error in the user data parameter: unsupported.
+// blocks) and returns the count of each block type. The answer must be the
+// answer to list blocks and list each of the seven block types once (as
+// Snap7, python-snap7 and the recorded CPUs do), or it is a protocol
+// failure. A server that does not serve it answers with an error in the
+// user data parameter or the header: unsupported.
 func (c *Conn) ListBlocks() (map[string]int, Outcome, error) {
 	param := []byte{0x00, 0x01, 0x12, 0x04, 0x11, 0x43, 0x01, 0x00}
 	data := []byte{0x0A, 0x00, 0x00, 0x00}
@@ -278,21 +281,32 @@ func (c *Conn) ListBlocks() (map[string]int, Outcome, error) {
 	}
 	p := resp[hdrLen : hdrLen+paramLen]
 	d := resp[hdrLen+paramLen : hdrLen+paramLen+dataLen]
-	if len(p) >= 12 && (p[10] != 0 || p[11] != 0) {
+	// A user data answer: head 00 01 12, parameter length 8, method 0x12,
+	// type response (0x8_) of group block functions (3), subfunction list
+	// blocks (1), then sequence, data unit reference, last data unit and the
+	// error code.
+	if resp[1] != 0x07 || len(p) != 12 || p[0] != 0x00 || p[1] != 0x01 || p[2] != 0x12 || p[3] != 0x08 ||
+		p[4] != 0x12 || p[5] != 0x83 || p[6] != 0x01 {
+		return nil, OutcomeProtocolFailure, fmt.Errorf("list blocks: not an answer to list blocks: ROSCTR 0x%02x parameter %x", resp[1], p)
+	}
+	if p[10] != 0 || p[11] != 0 {
 		return nil, OutcomeUnsupported, fmt.Errorf("list blocks refused: error 0x%02x%02x", p[10], p[11])
 	}
 	if len(d) < 4 || d[0] != 0xFF {
 		return nil, OutcomeProtocolFailure, fmt.Errorf("list blocks: data %x", d)
 	}
 	n := int(binary.BigEndian.Uint16(d[2:4]))
-	if 4+n > len(d) || n%4 != 0 {
-		return nil, OutcomeProtocolFailure, fmt.Errorf("list blocks: length %d of %d bytes", n, len(d)-4)
+	if 4+n != len(d) || n != 4*len(BlockTypes) {
+		return nil, OutcomeProtocolFailure, fmt.Errorf("list blocks: %d bytes of entries in %d, want one entry per block type (%d)", n, len(d)-4, 4*len(BlockTypes))
 	}
 	counts := map[string]int{}
 	for off := 4; off < 4+n; off += 4 {
 		name, ok := BlockTypes[d[off+1]]
-		if !ok {
-			name = fmt.Sprintf("0x%02x", d[off+1])
+		if d[off] != 0x30 || !ok {
+			return nil, OutcomeProtocolFailure, fmt.Errorf("list blocks: entry %x", d[off:off+4])
+		}
+		if _, dup := counts[name]; dup {
+			return nil, OutcomeProtocolFailure, fmt.Errorf("list blocks: %s listed twice", name)
 		}
 		counts[name] = int(binary.BigEndian.Uint16(d[off+2 : off+4]))
 	}
