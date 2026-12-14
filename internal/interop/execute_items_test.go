@@ -155,3 +155,26 @@ func TestLoadCompiledFixture_schema11(t *testing.T) {
 		}
 	}
 }
+
+// Regression: an answer listing only DB was accepted, and the runner took the
+// types it did not list as 0, so that a fixture expecting zeros passed.
+func TestRunEndpoint_listBlocksIncomplete(t *testing.T) {
+	m := s7fake.NewMemory(map[s7fake.Area][]byte{db1: {1}})
+	s, err := s7fake.Serve(func(p []byte) []byte {
+		if len(p) > 4 && p[4] == 0x07 {
+			return []byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0, 0, 0, 1, 0, 12, 0, 8,
+				0, 1, 0x12, 8, 0x12, 0x83, 1, 0, 0, 0, 0, 0, 0xFF, 9, 0, 4, 0x30, 0x41, 0, 3}
+		}
+		return m.Reply(p)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	got := interop.RunEndpoint("native", s.Addr(), &interop.CompiledFixture{Slot: 2, Expectations: []interop.Expectation{
+		{Operation: "list-blocks", BlockCounts: map[string]int{"DB": 3, "OB": 0, "FC": 0}, WantOutcome: s7client.OutcomeSuccess},
+	}}, time.Second)
+	if got.Passed || got.Steps[0].Outcome != s7client.OutcomeProtocolFailure {
+		t.Fatalf("%+v", got)
+	}
+}

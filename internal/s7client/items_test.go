@@ -188,24 +188,62 @@ func TestDialPDU(t *testing.T) {
 	}
 }
 
+// blockAnswer is a user data answer to list blocks: ROSCTR 7, the
+// parameter param and the data data.
+func blockAnswer(param, data []byte) []byte {
+	out := []byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0, 0, 0, 1, 0, byte(len(param)), byte(len(data) >> 8), byte(len(data))}
+	return append(append(out, param...), data...)
+}
+
+// blockEntries is the data of a list blocks answer with the entries e.
+func blockEntries(e ...byte) []byte {
+	return append([]byte{0xFF, 0x09, byte(len(e) >> 8), byte(len(e))}, e...)
+}
+
+var (
+	blockParam = []byte{0x00, 0x01, 0x12, 0x08, 0x12, 0x83, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}
+	// The seven types as Snap7 lists them, with DB 3.
+	sevenTypes = []byte{0x30, 0x38, 0, 0, 0x30, 0x45, 0, 0, 0x30, 0x43, 0, 0, 0x30, 0x41, 0, 3, 0x30, 0x42, 0, 0, 0x30, 0x44, 0, 0, 0x30, 0x46, 0, 0}
+)
+
+func withByte(b []byte, i int, v byte) []byte {
+	out := append([]byte(nil), b...)
+	out[i] = v
+	return out
+}
+
 func TestListBlocks(t *testing.T) {
 	s := serve(t, itemsMemory().Reply)
 	c := dial(t, s, time.Second)
 	counts, outcome, err := c.ListBlocks()
-	if err != nil || outcome != s7client.OutcomeSuccess || counts["DB"] != 2 || counts["OB"] != 0 {
+	if err != nil || outcome != s7client.OutcomeSuccess || len(counts) != 7 || counts["DB"] != 2 || counts["OB"] != 0 {
 		t.Fatalf("ListBlocks: %v, %s, %v", counts, outcome, err)
 	}
 	m := s7fake.NewMemory(nil)
+	ok, proto, unsup := s7client.OutcomeSuccess, s7client.OutcomeProtocolFailure, s7client.OutcomeUnsupported
 	for name, tc := range map[string]struct {
 		answer []byte
 		want   s7client.Outcome
 	}{
-		"refused":      {[]byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0, 0, 0, 1, 0, 12, 0, 4, 0, 1, 0x12, 8, 0x12, 0x83, 1, 0, 0, 0, 0x81, 0x04, 0x0A, 0, 0, 0}, s7client.OutcomeUnsupported},
-		"no data":      {[]byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0, 0, 0, 1, 0, 12, 0, 4, 0, 1, 0x12, 8, 0x12, 0x83, 1, 0, 0, 0, 0, 0, 0x0A, 0, 0, 0}, s7client.OutcomeProtocolFailure},
-		"length":       {[]byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0, 0, 0, 1, 0, 12, 0, 6, 0, 1, 0x12, 8, 0x12, 0x83, 1, 0, 0, 0, 0, 0, 0xFF, 9, 0, 3, 0, 0x41}, s7client.OutcomeProtocolFailure},
-		"header error": {[]byte{0x02, 0xF0, 0x80, 0x32, 0x03, 0, 0, 0, 1, 0, 0, 0, 0, 0x81, 0x04}, s7client.OutcomeUnsupported},
-		"bad PDU":      {[]byte{0x02, 0xF0, 0x80, 0x33}, s7client.OutcomeProtocolFailure},
-		"odd types":    {[]byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0, 0, 0, 1, 0, 12, 0, 8, 0, 1, 0x12, 8, 0x12, 0x83, 1, 0, 0, 0, 0, 0, 0xFF, 9, 0, 4, 0, 0x99, 0, 7}, s7client.OutcomeSuccess},
+		"seven types":       {blockAnswer(blockParam, blockEntries(sevenTypes...)), ok},
+		"refused":           {blockAnswer(withByte(withByte(blockParam, 10, 0x81), 11, 0x04), []byte{0x0A, 0, 0, 0}), unsup},
+		"header error":      {[]byte{0x02, 0xF0, 0x80, 0x32, 0x03, 0, 0, 0, 1, 0, 0, 0, 0, 0x81, 0x04}, unsup},
+		"bad PDU":           {[]byte{0x02, 0xF0, 0x80, 0x33}, proto},
+		"not user data":     {[]byte{0x02, 0xF0, 0x80, 0x32, 0x03, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0x04, 0x00}, proto},
+		"short parameter":   {blockAnswer(blockParam[:8], blockEntries(sevenTypes...)), proto},
+		"head":              {blockAnswer(withByte(blockParam, 2, 0x13), blockEntries(sevenTypes...)), proto},
+		"a request":         {blockAnswer(withByte(blockParam, 5, 0x43), blockEntries(sevenTypes...)), proto},
+		"other group":       {blockAnswer(withByte(blockParam, 5, 0x84), blockEntries(sevenTypes...)), proto},
+		"other subfunction": {blockAnswer(withByte(blockParam, 6, 0x02), blockEntries(sevenTypes...)), proto},
+		"method":            {blockAnswer(withByte(blockParam, 4, 0x11), blockEntries(sevenTypes...)), proto},
+		"no data":           {blockAnswer(blockParam, []byte{0x0A, 0, 0, 0}), proto},
+		"DB alone":          {blockAnswer(blockParam, blockEntries(0x30, 0x41, 0, 3)), proto},
+		"six types":         {blockAnswer(blockParam, blockEntries(sevenTypes[:24]...)), proto},
+		"length overrun":    {blockAnswer(blockParam, blockEntries(sevenTypes...)[:30]), proto},
+		"trailing bytes":    {blockAnswer(blockParam, append(blockEntries(sevenTypes...), 0)), proto},
+		"unknown type":      {blockAnswer(blockParam, blockEntries(withByte(sevenTypes, 1, 0x99)...)), proto},
+		"entry marker":      {blockAnswer(blockParam, blockEntries(withByte(sevenTypes, 0, 0x31)...)), proto},
+		"duplicate type":    {blockAnswer(blockParam, blockEntries(withByte(sevenTypes, 5, 0x38)...)), proto},
 	} {
 		answer := tc.answer
 		srv := serve(t, func(p []byte) []byte {
@@ -216,11 +254,11 @@ func TestListBlocks(t *testing.T) {
 		})
 		c := dial(t, srv, time.Second)
 		counts, outcome, err := c.ListBlocks()
-		if outcome != tc.want || (tc.want == s7client.OutcomeSuccess) != (err == nil) {
+		if outcome != tc.want || (tc.want == ok) != (err == nil) {
 			t.Errorf("%s: %v, %s, %v", name, counts, outcome, err)
 		}
-		if name == "odd types" && counts["0x99"] != 7 {
-			t.Errorf("odd types: %v", counts)
+		if tc.want == ok && (len(counts) != 7 || counts["DB"] != 3) {
+			t.Errorf("%s: %v", name, counts)
 		}
 	}
 	_ = c.Close()

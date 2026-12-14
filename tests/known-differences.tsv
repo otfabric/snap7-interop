@@ -11,10 +11,13 @@
 # Columns, separated by tabs:
 #   1  adapter
 #   2  fixture ID
-#   3  step index in the fixture's expectations
+#   3  step index in the fixture's expectations; for a step with items (a
+#      multi-item job), <step>.<item>: each failing item needs its own row, and
+#      every item without one must pass
 #   4  outcome that adapter returns (interop-probe's normalised outcome)
 #   5  evidence URL (the waiver's evidence in results.json)
 #   6  what differs and why (docs/COMPATIBILITY.md has the details)
 otfabric	read-only-reject	1	write-protected	https://docs.tia.siemens.cloud/r/en-us/v20/editing-devices-and-networks/configure-networks/communication-via-connections/connection-types-s7-300-s7-400-s7-1500/fetch/write-mode-s7-300-s7-400/use-of-fetch/write-s7-300-s7-400	intentional: item code 0x03 for a write to an existing, read-only DB (Siemens 03H "object access is not allowed"); both references send 0x0A because Snap7 maps every refused write to it (otfabric/snap7-interop#19)
-otfabric	multi-item-read-only	0	write-protected	https://docs.tia.siemens.cloud/r/en-us/v20/editing-devices-and-networks/configure-networks/communication-via-connections/connection-types-s7-300-s7-400-s7-1500/fetch/write-mode-s7-300-s7-400/use-of-fetch/write-s7-300-s7-400	intentional: item code 0x03 for the items of a multi-item write to an existing, read-only DB, as in read-only-reject; both references send 0x0A (otfabric/snap7-interop#19)
+otfabric	multi-item-read-only	0.1	write-protected	https://docs.tia.siemens.cloud/r/en-us/v20/editing-devices-and-networks/configure-networks/communication-via-connections/connection-types-s7-300-s7-400-s7-1500/fetch/write-mode-s7-300-s7-400/use-of-fetch/write-s7-300-s7-400	intentional: item code 0x03 for the items of a multi-item write to an existing, read-only DB, as in read-only-reject; both references send 0x0A (otfabric/snap7-interop#19)
+otfabric	multi-item-read-only	0.2	write-protected	https://docs.tia.siemens.cloud/r/en-us/v20/editing-devices-and-networks/configure-networks/communication-via-connections/connection-types-s7-300-s7-400-s7-1500/fetch/write-mode-s7-300-s7-400/use-of-fetch/write-s7-300-s7-400	intentional: item code 0x03 for the items of a multi-item write to an existing, read-only DB, as in read-only-reject; both references send 0x0A (otfabric/snap7-interop#19)
 otfabric	block-list	0	unsupported	https://github.com/otfabric/go-s7comm/blob/main/LIMITATIONS.md	scope: go-s7comm's test server answers Read Var, Write Var and Setup Communication only; user data (block functions) is refused with 0x8104

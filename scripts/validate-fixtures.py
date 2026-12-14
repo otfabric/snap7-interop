@@ -58,8 +58,15 @@ def problems(root=ROOT):
         adapter, fid, step, outcome, evidence, _ = row
         if fid not in seen:
             out.append("known-differences.tsv: %s: %s is not a case" % (adapter, fid))
-        elif not step.isdigit() or int(step) >= len(fixtures[fid].get("expectations", [])):
-            out.append("known-differences.tsv: %s %s: no step %s" % (adapter, fid, step))
+        else:
+            index, dot, item = step.partition(".")
+            exps = fixtures[fid].get("expectations", [])
+            if not index.isdigit() or int(index) >= len(exps):
+                out.append("known-differences.tsv: %s %s: no step %s" % (adapter, fid, step))
+            elif dot and (not item.isdigit() or int(item) >= len(exps[int(index)].get("items", []))):
+                out.append("known-differences.tsv: %s %s: no item %s" % (adapter, fid, step))
+            elif not dot and exps[int(index)].get("items"):
+                out.append("known-differences.tsv: %s %s: step %s has items: list each item as %s.<item>" % (adapter, fid, step, step))
         if outcome not in OUTCOMES:
             out.append("known-differences.tsv: %s %s: unknown outcome %s" % (adapter, fid, outcome))
         if not evidence.startswith(("https://", "http://")):
