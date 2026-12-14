@@ -34,12 +34,13 @@ by `make interop`. The canonical matrix (15 fixtures) passes on pinned
 
 | Topic | Finding | Impact |
 | --- | --- | --- |
-| Pinned release | `python-snap7==3.2.1` | `adapters/python/requirements.txt` |
+| Pinned release | `python-snap7==3.8.0` | `adapters/python/requirements.txt` |
 | Server API | `InteropServer` subclass of `snap7.server.Server` | Aligns OOR / bit / RO with native Snap7 |
 | Native library | Absent from wheel; build/test assert no `libsnap7` | Release-blocking if violated |
-| Access policy | Stock API ignores RO; adapter rejects with item `0x0A` | Matches native ResourceLess surface |
+| Access policy | Stock `register_area(read_only=True)` (since 3.6.0) refuses with item `0x03`; the adapter does not use it and refuses with `0x0A` | Matches native ResourceLess surface |
 | Out-of-range | Stock pads/truncates; adapter returns item `0x05` | Matches native RegisterArea |
 | Bit writes | Stock overwrites whole byte; adapter masks single bit | Matches native Snap7 |
+| Multi-item Read Var / Write Var | 3.2.1 answered one item (4 bytes of DB1, or the first item written); 3.8.0 parses every item, and the adapter's single-item override answered `0x05` for them. Since v0.8.0 the adapter answers each item with the single-item rules (bit items by bit number, `0x05`, `0x0A`, `0x07` for missing data), padding all but the last to even length | `adapters/python/tests/test_multi_item.py`; no fixture has more than one item (schema v1) |
 | Concurrent clients | Thread-per-client | `concurrent-reads` |
 | Timers / counters | **deferred** | Not in schema v1 |
 | Identify / SZL / CPU state | Upstream-specific | **deferred** |
@@ -68,7 +69,7 @@ semantic difference, not a bug on either side.
 | Siemens, STEP 7 V20, [Use of FETCH/WRITE (S7-300, S7-400)](https://docs.tia.siemens.cloud/r/en-us/v20/editing-devices-and-networks/configure-networks/communication-via-connections/connection-types-s7-300-s7-400-s7-1500/fetch/write-mode-s7-300-s7-400/use-of-fetch/write-s7-300-s7-400), diagnostic-buffer codes | Object access is not allowed | Invalid address (syntax ID, range, type, bit number) | The object does not exist, or the range limit was exceeded |
 | Wireshark [packet-s7comm.c](https://github.com/wireshark/wireshark/blob/master/epan/dissectors/packet-s7comm.c), item return values | Accessing the object not allowed | Invalid address | Object does not exist |
 | Apache PLC4X S7 model, [DataTransportErrorCode](https://github.com/apache/plc4x/blob/develop/plc4go/protocols/s7/readwrite/model/DataTransportErrorCode.go) | `ACCESS_DENIED` | `INVALID_ADDRESS` | `NOT_FOUND` |
-| python-snap7 3.3.1 (latest release; the python adapter pins 3.2.1) `S7_RETURN_CODES` (client) | Accessing the object not allowed | Invalid address | Object does not exist |
+| python-snap7 3.8.0 (the python adapter's pin) `S7_RETURN_CODES` (client) | Accessing the object not allowed | Invalid address | Object does not exist |
 | Snap7 (SCADACS f6ff903) `s7_types.h` | not defined | `Code7AddressOutOfRange` | `Code7ResItemNotAvailable` |
 | Recorded: CPU 1214C DC/DC/DC (S7-1200, firmware V4.2), DB write-protected, PUT/GET on ([capture](https://github.com/gijzelaerr/python-snap7/issues/976#issuecomment-6800464989)) | sent for a write to the write-protected DB | | |
 
@@ -78,8 +79,10 @@ semantic difference, not a bug on either side.
 - Why the references send `0x0A`: Snap7 has no read-only areas. The native
   adapter refuses the write in its ResourceLess callback, and Snap7 turns any
   refused callback into `Code7ResItemNotAvailable` (`0x0A`). The python adapter
-  copies that surface on purpose. python-snap7's own `Server` has no read-only
-  areas at all.
+  copies that surface on purpose. python-snap7's own `Server` has read-only
+  areas since 3.6.0 (`register_area(..., read_only=True)`) and refuses a write
+  to one with `0x03`, citing the same S7-1214C capture; the adapter keeps
+  `0x0A` so that the two references agree.
 - `0x0A` also covers "range limit exceeded", so it is not wrong in every case.
   For a valid address in an existing, readable DB that is refused only because
   it is write-protected, `0x03` is the closer match.

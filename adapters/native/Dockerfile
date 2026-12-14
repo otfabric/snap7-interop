@@ -2,7 +2,7 @@
 # Build from repository root (linux/amd64 or linux/arm64):
 #   docker buildx build --platform=linux/amd64 -f adapters/native/Dockerfile -t snap7-interop-native:local .
 
-ARG DEBIAN_DIGEST=sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
+ARG DEBIAN_DIGEST=sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 FROM debian:bookworm-slim@${DEBIAN_DIGEST} AS snap7-build
 

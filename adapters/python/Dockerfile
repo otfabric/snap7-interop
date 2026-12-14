@@ -3,7 +3,7 @@
 #   docker buildx build --platform=linux/amd64,linux/arm64 \
 #     -f adapters/python/Dockerfile -t snap7-interop-python:local .
 
-ARG PYTHON_DIGEST=sha256:d50fb7611f86d04a3b0471b46d7557818d88983fc3136726336b2a4c657aa30b
+ARG PYTHON_DIGEST=sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 FROM python:3.12-slim-bookworm@${PYTHON_DIGEST} AS build
 

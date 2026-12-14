@@ -41,7 +41,7 @@ The image carries every bundled module's licence under `/licenses`, with
 | --- | --- |
 | Component | python-snap7 |
 | Source | https://github.com/gijzelaerr/python-snap7 |
-| Pin | `3.2.1` (see `versions.yaml`) |
+| Pin | `3.8.0` (see `versions.yaml`) |
 | License | MIT |
 | Used by | `ghcr.io/otfabric/snap7-interop-python` (pure-Python; no native `libsnap7`) |
 

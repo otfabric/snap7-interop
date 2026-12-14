@@ -18,6 +18,31 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.8.0
+
+**Date:** 2026-12-14
+**Previous release:** v0.7.4
+
+### Summary
+
+The pure-Python reference moves to python-snap7 3.8.0 (was 3.2.1), and every base image moves to its current digest. Both were found by the Upstream workflow (#8). The upstream delta exposed a gap: a multi-item Read Var or Write Var through the python adapter was answered as a single item. The adapter now answers every item. The policy pin moves to otfabric/engineering 1.11. The container contract, the fixtures and their expected results are unchanged.
+
+### Changed
+
+- **python-snap7 3.8.0.** The adapter uses no API that 3.3 to 3.8 renamed or removed. All 15 canonical fixtures expect the same results. The adapter replaces upstream's single-item read and write handling, so these upstream changes do not reach a fixture:
+  - read-only areas (3.6.0, item `0x03`): the adapter keeps `0x0A`, as native Snap7 answers (docs/COMPATIBILITY.md);
+  - `None` for a read without an address (3.5.0);
+  - the multi-item parsing (3.3.1), which the fix below needed.
+- **Multi-item Read Var and Write Var through the python adapter.** 3.2.1 parsed only the first item and answered one item: 4 bytes of DB1 for a read, or only the first item written. 3.8.0 parses every item, and the adapter's single-item override then answered `0x05` with one item and wrote nothing.
+  - The adapter now decodes each item from the raw parameters and answers it with the single-item rules: a bit item by its bit number, `0x05` out of range, `0x0A` for a missing or read-only area, and `0x07` for a write item whose data is missing. Every item but the last is padded to even length. Items are applied one by one, as native Snap7 does.
+  - The lengths of DINTEGER (`0x06`), REAL and OCTET STRING data are in bytes, as Wireshark and go-s7comm read them. python-snap7 3.8.0's own multi-item write reads the DINTEGER length as bits.
+  - Tests: `adapters/python/tests/test_multi_item.py`, five items each way, plus missing data. On python-snap7 3.8.0 the previous adapter fails them.
+  - No fixture covers a multi-item job: fixture schema v1 has one item per expectation.
+- **Base images.** New digests, verified with `docker buildx imagetools inspect`: `debian:bookworm-slim@sha256:e67eeead736f…` (native builder and runtime), `python:3.12-slim-bookworm@sha256:44cf1793efa7…`, and for `own/go-s7comm` `golang:1.27.4-trixie@sha256:026581175181…` and `debian:trixie-slim@sha256:8aa5a7bf5a19…`. Native Snap7 stays at `f6ff90317ca5`, the HEAD of SCADACS/snap7.
+- **Policy 1.11.** `.otfabric/policy.yaml`, AGENTS.md, and the `otfabric-policy` of policy.yml (v1.11.2). Policies 1.10 and 1.11 ask nothing new of the `interoperability` profile.
+
+---
+
 ## v0.7.4
 
 **Date:** 2026-12-05
