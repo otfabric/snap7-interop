@@ -39,6 +39,7 @@ The pure-Python reference moves to python-snap7 3.8.0 (was 3.2.1), and every bas
   - Tests: `adapters/python/tests/test_multi_item.py`, five items each way, plus missing data. On python-snap7 3.8.0 the previous adapter fails them.
   - No fixture covers a multi-item job: fixture schema v1 has one item per expectation.
 - **Base images.** New digests, verified with `docker buildx imagetools inspect`: `debian:bookworm-slim@sha256:e67eeead736f…` (native builder and runtime), `python:3.12-slim-bookworm@sha256:44cf1793efa7…`, and for `own/go-s7comm` `golang:1.27.4-trixie@sha256:026581175181…` and `debian:trixie-slim@sha256:8aa5a7bf5a19…`. Native Snap7 stays at `f6ff90317ca5`, the HEAD of SCADACS/snap7.
+- **`own/go-s7comm` requires go-s7comm v0.27.0** (was v0.26.0), and with it go-cotp v1.4.4. In v0.27.0 the server reports refusals at the bound of the handshakes from two goroutines, one for the facts and one for the log lines (policy 1.11, OBS-R03). The adapter sets no `Logger` and no observer, so it answers as before. The image itself is published by the **Own stack (go-s7comm)** workflow, outside this release.
 - **Policy 1.11.** `.otfabric/policy.yaml`, AGENTS.md, and the `otfabric-policy` of policy.yml (v1.11.2). Policies 1.10 and 1.11 ask nothing new of the `interoperability` profile.
 
 ---
