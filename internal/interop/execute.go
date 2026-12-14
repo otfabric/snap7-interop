@@ -3,6 +3,8 @@ package interop
 import (
 	"encoding/hex"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +22,17 @@ type StepResult struct {
 	Outcome     s7client.Outcome `json:"outcome"`
 	BytesHex    string           `json:"bytesHex,omitempty"`
 	Error       string           `json:"error,omitempty"`
+	WantOutcome s7client.Outcome `json:"wantOutcome"`
+	WantHex     string           `json:"wantHex,omitempty"`
+	Pass        bool             `json:"pass"`
+	// Items are the answers to the items of a multi-read or multi-write.
+	Items []ItemStep `json:"items,omitempty"`
+}
+
+// ItemStep is the answer to one item of a multi-item job.
+type ItemStep struct {
+	Outcome     s7client.Outcome `json:"outcome"`
+	BytesHex    string           `json:"bytesHex,omitempty"`
 	WantOutcome s7client.Outcome `json:"wantOutcome"`
 	WantHex     string           `json:"wantHex,omitempty"`
 	Pass        bool             `json:"pass"`
@@ -84,6 +97,8 @@ func RunEndpoint(name, addr string, fx *CompiledFixture, timeout time.Duration) 
 			step = executeReconnect(&c, addr, fx, i, exp, timeout)
 		case exp.Operation == "concurrent-read":
 			step = executeConcurrentRead(addr, fx, i, exp, timeout)
+		case exp.Operation == "negotiate":
+			step = executeNegotiate(addr, fx, i, exp, timeout)
 		case c == nil: // an earlier reconnect failed
 			step = notConnected(i, exp)
 		default:
@@ -227,7 +242,17 @@ func executeStep(c *s7client.Conn, index int, exp Expectation) StepResult {
 		step.WantHex = hex.EncodeToString(exp.WantBytes)
 	}
 
+	if exp.WordLen != "" && !exp.HasBit {
+		switch exp.Operation {
+		case "read", "final-state", "write", "rejected-read", "rejected-write":
+			return executeTyped(c, step, exp)
+		}
+	}
 	switch exp.Operation {
+	case "multi-read", "multi-write":
+		return executeMulti(c, step, exp)
+	case "list-blocks":
+		return executeListBlocks(c, step, exp)
 	case "read", "final-state":
 		length := exp.Length
 		if length == 0 && exp.HasBytes {
@@ -306,5 +331,154 @@ func executeStep(c *s7client.Conn, index int, exp Expectation) StepResult {
 		step.Error = "unsupported operation " + exp.Operation
 		step.Pass = exp.WantOutcome == s7client.OutcomeUnsupported
 	}
+	return step
+}
+
+// executeTyped runs a read or write of one item with a word length, as a
+// job of one item.
+func executeTyped(c *s7client.Conn, step StepResult, exp Expectation) StepResult {
+	it := s7client.Item{AreaType: exp.AreaType, Number: exp.AreaNum, Offset: exp.Offset, Length: exp.Length, WordLen: exp.WordLen, Data: exp.Data}
+	if it.Length == 0 && exp.HasBytes {
+		it.Length = len(exp.WantBytes)
+	}
+	write := exp.Operation == "write" || exp.Operation == "rejected-write"
+	var (
+		res     []s7client.ItemResult
+		outcome s7client.Outcome
+		err     error
+	)
+	if write {
+		res, outcome, err = c.WriteItems([]s7client.Item{it})
+	} else {
+		res, outcome, err = c.ReadItems([]s7client.Item{it})
+	}
+	if err != nil {
+		step.Outcome, step.Error = outcome, err.Error()
+		return step
+	}
+	step.Outcome = res[0].Outcome
+	if res[0].Data != nil {
+		step.BytesHex = hex.EncodeToString(res[0].Data)
+	}
+	step.Pass = step.Outcome == exp.WantOutcome
+	if exp.HasBytes && step.Outcome == s7client.OutcomeSuccess {
+		step.Pass = step.Pass && step.BytesHex == step.WantHex
+	}
+	if strings.HasPrefix(exp.Operation, "rejected-") {
+		step.Pass = step.Pass && step.Outcome != s7client.OutcomeSuccess
+	}
+	return step
+}
+
+// executeMulti runs a multi-read or multi-write as one job. The step passes
+// when every item does; its outcome is success then, else the outcome of
+// the first item that differs from its expectation (or the job's failure).
+// BytesHex and WantHex sum up every item, so that two servers compare item
+// by item.
+func executeMulti(c *s7client.Conn, step StepResult, exp Expectation) StepResult {
+	items := make([]s7client.Item, len(exp.Items))
+	for i, it := range exp.Items {
+		items[i] = it.Item
+		if items[i].Length == 0 && !it.IsBit && it.HasBytes {
+			items[i].Length = len(it.WantBytes)
+		}
+	}
+	var (
+		res     []s7client.ItemResult
+		outcome s7client.Outcome
+		err     error
+	)
+	if exp.Operation == "multi-write" {
+		res, outcome, err = c.WriteItems(items)
+	} else {
+		res, outcome, err = c.ReadItems(items)
+	}
+	want := make([]string, len(exp.Items))
+	for i, it := range exp.Items {
+		want[i] = itemSummary(it.WantOutcome, it.WantBytes, it.HasBytes)
+	}
+	step.WantHex = strings.Join(want, ";")
+	if err != nil {
+		step.Outcome, step.Error = outcome, err.Error()
+		return step
+	}
+	got := make([]string, len(res))
+	step.Outcome = s7client.OutcomeSuccess
+	step.Pass = true
+	for i, r := range res {
+		w := exp.Items[i]
+		is := ItemStep{Outcome: r.Outcome, WantOutcome: w.WantOutcome}
+		if r.Data != nil {
+			is.BytesHex = hex.EncodeToString(r.Data)
+		}
+		if w.HasBytes {
+			is.WantHex = hex.EncodeToString(w.WantBytes)
+		}
+		is.Pass = r.Outcome == w.WantOutcome && (!w.HasBytes || r.Outcome != s7client.OutcomeSuccess || is.BytesHex == is.WantHex)
+		got[i] = itemSummary(r.Outcome, r.Data, r.Outcome == s7client.OutcomeSuccess && r.Data != nil)
+		if !is.Pass && step.Pass {
+			step.Pass = false
+			step.Outcome = r.Outcome
+			step.Error = fmt.Sprintf("item %d: %s %s, want %s %s", i, r.Outcome, is.BytesHex, w.WantOutcome, is.WantHex)
+		}
+		step.Items = append(step.Items, is)
+	}
+	step.BytesHex = strings.Join(got, ";")
+	return step
+}
+
+func itemSummary(o s7client.Outcome, data []byte, withData bool) string {
+	if withData {
+		return string(o) + ":" + hex.EncodeToString(data)
+	}
+	return string(o)
+}
+
+// executeNegotiate opens a session of its own that asks for exp.PDUSize and
+// checks the PDU size granted.
+func executeNegotiate(addr string, fx *CompiledFixture, index int, exp Expectation, timeout time.Duration) StepResult {
+	step := StepResult{Index: index, Operation: exp.Operation, Length: exp.PDUSize, WantOutcome: exp.WantOutcome,
+		WantHex: fmt.Sprintf("pdu=%d", exp.NegotiatedPDU)}
+	c, granted, err := s7client.DialPDU(addr, fx.Rack, fx.Slot, exp.PDUSize, timeout)
+	if err != nil {
+		step.Outcome, step.Error = s7client.OutcomeTransportFailure, err.Error()
+		if strings.HasPrefix(err.Error(), string(s7client.OutcomeProtocolFailure)) {
+			step.Outcome = s7client.OutcomeProtocolFailure
+		}
+		return step
+	}
+	_ = c.Close()
+	step.Outcome = s7client.OutcomeSuccess
+	step.BytesHex = fmt.Sprintf("pdu=%d", granted)
+	step.Pass = exp.WantOutcome == s7client.OutcomeSuccess && granted == exp.NegotiatedPDU
+	return step
+}
+
+// executeListBlocks asks for the block list and compares the counts of the
+// block types the expectation lists.
+func executeListBlocks(c *s7client.Conn, step StepResult, exp Expectation) StepResult {
+	types := make([]string, 0, len(exp.BlockCounts))
+	for t := range exp.BlockCounts {
+		types = append(types, t)
+	}
+	sort.Strings(types)
+	want := make([]string, len(types))
+	for i, t := range types {
+		want[i] = fmt.Sprintf("%s=%d", t, exp.BlockCounts[t])
+	}
+	step.WantHex = strings.Join(want, ",")
+	counts, outcome, err := c.ListBlocks()
+	step.Outcome = outcome
+	if err != nil {
+		step.Error = err.Error()
+		step.Pass = outcome == exp.WantOutcome && outcome != s7client.OutcomeSuccess
+		return step
+	}
+	got := make([]string, len(types))
+	for i, t := range types {
+		got[i] = fmt.Sprintf("%s=%d", t, counts[t])
+	}
+	step.BytesHex = strings.Join(got, ",")
+	step.Pass = outcome == exp.WantOutcome && step.BytesHex == step.WantHex
 	return step
 }

@@ -213,3 +213,64 @@ func TestToJSONValuePanicsOnUnencodable(t *testing.T) {
 	}()
 	toJSONValue(make(chan int))
 }
+
+// The expectation checks of schema 1.1.0: each rule is reported alone, and a
+// fixture that follows them reports nothing.
+func TestValidateExpectation(t *testing.T) {
+	db1 := AreaRef{Type: "db", Number: intp(1)}
+	hex := func(h string) *BytePayload { return &BytePayload{Hex: h} }
+	good := []Expectation{
+		{Operation: "multi-read", Items: []JobItem{{Area: db1, Length: intp(4), WordLen: "word", Result: map[string]any{"hex": "00"}}, {Area: db1, Bit: intp(1), Result: "success"}}},
+		{Operation: "multi-write", Items: []JobItem{{Area: db1, Data: hex("0102"), WordLen: "int", Result: "accepted"}}},
+		{Operation: "read", Area: &db1, Length: intp(4), WordLen: "real"},
+		{Operation: "negotiate", PDUSize: intp(960), NegotiatedPDUSize: intp(480)},
+		{Operation: "list-blocks", BlockCounts: map[string]int{"DB": 1}},
+	}
+	src := SourceFixture{ID: "ok", SchemaVersion: "1.1.0", Areas: []Area{{Type: "db", Number: intp(1), Size: 8}}, Expectations: good}
+	if diags := semanticValidate(src); len(diags) != 0 {
+		t.Fatalf("valid fixture: %+v", diags)
+	}
+	many := make([]JobItem, MaxJobItems+1)
+	for i := range many {
+		many[i] = JobItem{Area: db1, Length: intp(1), Result: "success"}
+	}
+	for name, tc := range map[string]struct {
+		version string
+		exp     Expectation
+		path    string
+	}{
+		"1.0.0 uses multi-read":  {"1.0.0", good[0], "/expectations/0"},
+		"1.0.0 uses wordLen":     {"1.0.0", Expectation{Operation: "read", Area: &db1, Length: intp(2), WordLen: "word"}, "/expectations/0"},
+		"too many items":         {"1.1.0", Expectation{Operation: "multi-read", Items: many}, "/expectations/0/items"},
+		"read item with data":    {"1.1.0", Expectation{Operation: "multi-read", Items: []JobItem{{Area: db1, Length: intp(1), Data: hex("01"), Result: "success"}}}, "/expectations/0/items/0/data"},
+		"read item length+bit":   {"1.1.0", Expectation{Operation: "multi-read", Items: []JobItem{{Area: db1, Length: intp(1), Bit: intp(0), Result: "success"}}}, "/expectations/0/items/0"},
+		"write item no data":     {"1.1.0", Expectation{Operation: "multi-write", Items: []JobItem{{Area: db1, Result: "accepted"}}}, "/expectations/0/items/0/data"},
+		"write item length":      {"1.1.0", Expectation{Operation: "multi-write", Items: []JobItem{{Area: db1, Length: intp(1), Data: hex("01"), Result: "accepted"}}}, "/expectations/0/items/0/length"},
+		"write item bytes":       {"1.1.0", Expectation{Operation: "multi-write", Items: []JobItem{{Area: db1, Data: hex("01"), Result: map[string]any{"hex": "01"}}}}, "/expectations/0/items/0/result"},
+		"item db without number": {"1.1.0", Expectation{Operation: "multi-read", Items: []JobItem{{Area: AreaRef{Type: "db"}, Length: intp(1), Result: "success"}}}, "/expectations/0/items/0/area/number"},
+		"partial element":        {"1.1.0", Expectation{Operation: "read", Area: &db1, Length: intp(3), WordLen: "word"}, "/expectations/0/length"},
+		"partial element data":   {"1.1.0", Expectation{Operation: "write", Area: &db1, Data: hex("010203"), WordLen: "dword"}, "/expectations/0/data"},
+		"bit with word length":   {"1.1.0", Expectation{Operation: "read", Area: &db1, Bit: intp(1), WordLen: "word"}, "/expectations/0/wordLen"},
+		"grant above ask":        {"1.1.0", Expectation{Operation: "negotiate", PDUSize: intp(480), NegotiatedPDUSize: intp(960)}, "/expectations/0/negotiatedPduSize"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := src
+			s.SchemaVersion = tc.version
+			s.Expectations = []Expectation{tc.exp}
+			diags := semanticValidate(s)
+			found := false
+			for _, d := range diags {
+				if d.Code == CodeExpectation && d.Path == tc.path {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("want %s at %s, got %+v", CodeExpectation, tc.path, diags)
+			}
+		})
+	}
+	if WordLenSize("lreal") != 0 {
+		t.Error("an unknown word length has a size")
+	}
+	checkWordLen("lreal", intp(3), nil, nil, "/x", func(string, string, ...any) { t.Error("unknown word length checked") })
+}

@@ -37,6 +37,19 @@ type Conn struct {
 // Dial connects and completes COTP + S7 setup. timeout bounds the connection
 // setup as a whole, and each later request on its own.
 func Dial(addr string, rack, slot int, timeout time.Duration) (*Conn, error) {
+	c, err := dial(addr, rack, slot, timeout)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.setupComm(480); err != nil {
+		_ = c.conn.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+// dial connects and completes the COTP handshake.
+func dial(addr string, rack, slot int, timeout time.Duration) (*Conn, error) {
 	conn, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errTransport(), err)
@@ -45,10 +58,6 @@ func Dial(addr string, rack, slot int, timeout time.Duration) (*Conn, error) {
 
 	c := &Conn{conn: conn, pduRef: 1, timeout: timeout}
 	if err := c.cotpConnect(rack, slot); err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	if err := c.setupComm(480); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
@@ -235,19 +244,29 @@ func (c *Conn) cotpConnect(rack, slot int) error {
 }
 
 func (c *Conn) setupComm(pduSize int) error {
+	_, err := c.setupCommGranted(pduSize)
+	return err
+}
+
+// setupCommGranted sends Setup Communication asking for pduSize and returns
+// the PDU size the answer grants.
+func (c *Conn) setupCommGranted(pduSize int) (int, error) {
 	param := []byte{0xF0, 0x00, 0x00, 0x01, 0x00, 0x01, byte(pduSize >> 8), byte(pduSize)}
 	req := append(s7Header(0x01, c.nextRef(), len(param), 0), param...)
 	if err := writeCOTPData(c.conn, req); err != nil {
-		return fmt.Errorf("%s: %w", OutcomeTransportFailure, err)
+		return 0, fmt.Errorf("%s: %w", OutcomeTransportFailure, err)
 	}
 	resp, err := readCOTPData(c.conn)
 	if err != nil {
-		return fmt.Errorf("%s: %w", OutcomeTransportFailure, err)
+		return 0, fmt.Errorf("%s: %w", OutcomeTransportFailure, err)
 	}
-	if len(resp) < 10 || resp[0] != 0x32 {
-		return fmt.Errorf("%s: bad setup response: %s", OutcomeProtocolFailure, hex.EncodeToString(resp))
+	if len(resp) < 20 || resp[0] != 0x32 || resp[1] != 0x03 || resp[12] != 0xF0 {
+		return 0, fmt.Errorf("%s: bad setup response: %s", OutcomeProtocolFailure, hex.EncodeToString(resp))
 	}
-	return nil
+	if resp[10] != 0 || resp[11] != 0 {
+		return 0, fmt.Errorf("%s: setup refused: error 0x%02x%02x", OutcomeProtocolFailure, resp[10], resp[11])
+	}
+	return int(binary.BigEndian.Uint16(resp[18:20])), nil
 }
 
 func (c *Conn) nextRef() uint16 {

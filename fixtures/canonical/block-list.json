@@ -1,0 +1,60 @@
+{
+  "$schema": "../schema/fixture.schema.json",
+  "schemaVersion": "1.1.0",
+  "id": "block-list",
+  "revision": 1,
+  "description": "Block list (user data, block functions): the registered DBs are counted and no other block type",
+  "tags": [
+    "blocks",
+    "user-data"
+  ],
+  "requires": [
+    "area.db",
+    "operation.block-list"
+  ],
+  "server": {
+    "rack": 0,
+    "slot": 2,
+    "pduSize": 480
+  },
+  "areas": [
+    {
+      "type": "db",
+      "number": 1,
+      "size": 16,
+      "access": "read-write"
+    },
+    {
+      "type": "db",
+      "number": 2,
+      "size": 16,
+      "access": "read-write"
+    },
+    {
+      "type": "db",
+      "number": 10,
+      "size": 8,
+      "access": "read-write"
+    },
+    {
+      "type": "markers",
+      "size": 16,
+      "access": "read-write"
+    }
+  ],
+  "expectations": [
+    {
+      "operation": "list-blocks",
+      "blockCounts": {
+        "DB": 3,
+        "OB": 0,
+        "FC": 0,
+        "FB": 0,
+        "SFC": 0,
+        "SFB": 0,
+        "SDB": 0
+      }
+    }
+  ],
+  "notes": "Both references list one DB per registered DB area. go-s7comm's server does not serve the block functions (tests/known-differences.tsv)."
+}

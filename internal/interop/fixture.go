@@ -35,6 +35,20 @@ type Expectation struct {
 	// WantBytes is set when result is a byte payload.
 	WantBytes []byte
 	HasBytes  bool
+	// Schema 1.1.0.
+	WordLen       string
+	Items         []ItemExpectation
+	PDUSize       int
+	NegotiatedPDU int
+	BlockCounts   map[string]int
+}
+
+// ItemExpectation is one item of a multi-read or multi-write.
+type ItemExpectation struct {
+	s7client.Item
+	WantOutcome s7client.Outcome
+	WantBytes   []byte
+	HasBytes    bool
 }
 
 func LoadCompiledFixture(path string) (*CompiledFixture, error) {
@@ -95,6 +109,35 @@ func parseExpectation(m map[string]any) (Expectation, error) {
 		}
 		exp.Data = b
 	}
+	exp.WordLen = asString(m["wordLen"])
+	exp.PDUSize = asInt(m["pduSize"], 0)
+	exp.NegotiatedPDU = asInt(m["negotiatedPduSize"], 0)
+	if bc, ok := m["blockCounts"].(map[string]any); ok {
+		exp.BlockCounts = map[string]int{}
+		for k, v := range bc {
+			exp.BlockCounts[k] = asInt(v, -1)
+		}
+	}
+	if items, ok := m["items"].([]any); ok {
+		for j, raw := range items {
+			im, ok := raw.(map[string]any)
+			if !ok {
+				return exp, fmt.Errorf("items[%d]: not an object", j)
+			}
+			it, err := parseItem(im)
+			if err != nil {
+				return exp, fmt.Errorf("items[%d]: %w", j, err)
+			}
+			exp.Items = append(exp.Items, it)
+		}
+	}
+	switch exp.Operation {
+	case "multi-read", "multi-write", "negotiate", "list-blocks":
+		if _, ok := m["result"]; !ok {
+			exp.WantOutcome = s7client.OutcomeSuccess
+			return exp, nil
+		}
+	}
 	switch result := m["result"].(type) {
 	case string:
 		exp.WantOutcome = normalizeResultString(result)
@@ -113,6 +156,41 @@ func parseExpectation(m map[string]any) (Expectation, error) {
 		return exp, fmt.Errorf("unsupported result type %T", m["result"])
 	}
 	return exp, nil
+}
+
+func parseItem(m map[string]any) (ItemExpectation, error) {
+	area, _ := m["area"].(map[string]any)
+	it := ItemExpectation{Item: s7client.Item{
+		AreaType: asString(area["type"]),
+		Number:   asInt(area["number"], 0),
+		Offset:   asInt(m["offset"], 0),
+		Length:   asInt(m["length"], 0),
+		WordLen:  asString(m["wordLen"]),
+	}}
+	if _, ok := m["bit"]; ok {
+		it.IsBit = true
+		it.Bit = asInt(m["bit"], 0)
+	}
+	if data, ok := m["data"].(map[string]any); ok {
+		b, err := decodePayload(data)
+		if err != nil {
+			return it, err
+		}
+		it.Data = b
+	}
+	switch result := m["result"].(type) {
+	case string:
+		it.WantOutcome = normalizeResultString(result)
+	case map[string]any:
+		b, err := decodePayload(result)
+		if err != nil {
+			return it, err
+		}
+		it.WantBytes, it.HasBytes, it.WantOutcome = b, true, s7client.OutcomeSuccess
+	default:
+		return it, fmt.Errorf("unsupported result type %T", m["result"])
+	}
+	return it, nil
 }
 
 func normalizeResultString(s string) s7client.Outcome {

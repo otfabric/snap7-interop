@@ -17,7 +17,9 @@ const (
 	CompiledFormat        = "snap-interop-compiled-fixture"
 	CompiledFormatVersion = "1.0.0"
 	CompilerVersion       = "0.1.0"
-	SchemaVersion         = "1.0.0"
+	// SchemaVersion is the newest source schema the compiler accepts; the
+	// compiled fixture records the version its source declares.
+	SchemaVersion = "1.1.0"
 )
 
 // CompiledFixture is the byte-stable artifact consumed by server adapters.
@@ -122,7 +124,7 @@ func (v *Validator) CompileFile(path string) (*CompileResult, error) {
 		Fixture: CompiledMeta{
 			ID:              src.ID,
 			Revision:        revision,
-			SchemaVersion:   SchemaVersion,
+			SchemaVersion:   src.SchemaVersion,
 			CompilerVersion: CompilerVersion,
 			SourceSha256:    hex.EncodeToString(sourceDigest[:]),
 			CompiledSha256:  "", // filled after canonical encoding without this field

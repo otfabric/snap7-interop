@@ -11,7 +11,7 @@ Human-facing scope summary: [README.md](../README.md).
 ## Status
 
 Both adapters consume the same compiled fixtures. Black-box equivalence is gated
-by `make interop`. The canonical matrix (15 fixtures) passes on pinned
+by `make interop`. The canonical matrix (22 fixtures) passes on pinned
 `linux/amd64` and `linux/arm64` images.
 
 ## Native Snap7
@@ -28,6 +28,8 @@ by `make interop`. The canonical matrix (15 fixtures) passes on pinned
 | Concurrent clients | Supported | `concurrent-reads` |
 | Timers / counters | **deferred** | Not in schema v1 |
 | Identify / SZL / CPU state | Upstream-specific | **deferred** characterization |
+| Multi-item jobs in read-only mode | ResourceLess callback mode crashes (SIGSEGV) after answering a Read Var job of 11 to 15 items or more, or a two-item read whose answer exceeds the PDU; RegisterArea mode does not | Fixtures with a read-only area have at most 10 items ([below](#characterisation-of-the-schema-11-operations)) |
+| Word lengths in read-only mode | The ResourceLess callback refuses CHAR, INT and DINT items (`0x0A`) | `word-lengths` has no read-only area |
 | Event codes | Implementation diagnostics only | Not part of interop pass/fail |
 
 ## Pure-Python (`python-snap7`)
@@ -40,7 +42,8 @@ by `make interop`. The canonical matrix (15 fixtures) passes on pinned
 | Access policy | Stock `register_area(read_only=True)` (since 3.6.0) refuses with item `0x03`; the adapter does not use it and refuses with `0x0A` | Matches native ResourceLess surface |
 | Out-of-range | Stock pads/truncates; adapter returns item `0x05` | Matches native RegisterArea |
 | Bit writes | Stock overwrites whole byte; adapter masks single bit | Matches native Snap7 |
-| Multi-item Read Var / Write Var | 3.2.1 answered one item (4 bytes of DB1, or the first item written); 3.8.0 parses every item, and the adapter's single-item override answered `0x05` for them. Since v0.8.0 the adapter answers each item with the single-item rules (bit items by bit number, `0x05`, `0x0A`, `0x07` for missing data), padding all but the last to even length | `adapters/python/tests/test_multi_item.py`; no fixture has more than one item (schema v1) |
+| Multi-item Read Var / Write Var | 3.2.1 answered one item (4 bytes of DB1, or the first item written); 3.8.0 parses every item, and the adapter's single-item override answered `0x05` for them. Since v0.8.0 the adapter answers each item with the single-item rules (bit items by bit number, `0x05`, `0x0A`, `0x07` for missing data), padding all but the last to even length | `adapters/python/tests/test_multi_item.py`; fixtures `multi-item-read`, `multi-item-write`, `multi-item-read-only` |
+| Data length of a write | Stock reads the REAL (`0x07`) length in bits and writes 1 byte of 4; stock writes data shorter than the item. The adapter reads REAL and OCTET STRING lengths in bytes, DINTEGER (`0x06`) in bits, and refuses data that does not fill the item with `0x07`, as native Snap7 does | `adapters/python/tests/test_multi_item.py`; fixture `word-lengths` |
 | Concurrent clients | Thread-per-client | `concurrent-reads` |
 | Timers / counters | **deferred** | Not in schema v1 |
 | Identify / SZL / CPU state | Upstream-specific | **deferred** |
@@ -56,6 +59,60 @@ The capability tokens and which adapter has them: [CAPABILITIES.md](CAPABILITIES
 | Distinct `write-protected` (item `0x03`) | ResourceLess callback fails as not-available (`0x0A`) | Matches native with `0x0A` | Fixture `read-only-reject` expects `address-out-of-range`; follow-up read proves bytes unchanged. Our own `otfabric` image (not a reference) sends `0x03`, reported as `write-protected`: an intentional difference, listed in `tests/known-differences.tsv` ([below](#write-to-a-read-only-area-0x03-and-0x0a)) |
 | Identify / SZL / CPU state | Upstream-specific | Upstream-specific | Deferred — not in fixture matrix |
 | Timers / counters | Deferred | Deferred | Not in schema v1 until characterized |
+| Block list | Answered | Answered, identical | Fixture `block-list`. The `otfabric` image refuses user data (`0x8104`): `unsupported`, listed in `tests/known-differences.tsv` |
+
+## Characterisation of the schema 1.1 operations
+
+Probed before writing the 1.1.0 fixtures: native Snap7 (SCADACS f6ff903),
+python-snap7 3.8.0 behind the adapter, and the `otfabric` image (go-s7comm
+v0.27.0), all with a 480-byte PDU and raw S7 PDUs. A fixture covers only what
+both references agree on; the rest is recorded here.
+
+**In the fixtures (the references agree)**
+
+| Behaviour | native | python | otfabric |
+| --- | --- | --- | --- |
+| Multi-item Read Var: mixed areas, bits, odd lengths with a fill byte, per-item `0x05` and `0x0A` | yes | yes | yes |
+| 20 items in one job | yes | yes | yes |
+| Multi-item Write Var: items applied one by one, a refused item among accepted ones | yes | yes | yes |
+| Multi-item write with read-only items | `0x0A` per item | `0x0A` per item | `0x03` per item (known difference) |
+| Reads with CHAR, WORD, INT, DWORD, DINT, REAL items | same bytes | same bytes | same bytes |
+| Writes with WORD and DWORD (`0x04`), INT (`0x05`), REAL (`0x07`, length in bytes) | accepted | accepted | accepted |
+| Setup Communication asking for 480, 960, 2000 | 480 | 480 | 480 |
+| Write of 452 bytes, read of 462 bytes (a full 480-byte PDU) | accepted | accepted | accepted |
+| Block list | DB count, other types 0 | identical | `0x8104` (known difference) |
+
+The data transport size of a read answer differs (native: `0x09` for CHAR,
+`0x05` for INT and DINT, `0x07` for REAL; python: `0x04`); the probe decodes
+each to the same bytes. Native's fill byte is not initialised (for example
+`0xb7`); the probe ignores fill bytes.
+
+**Not in the fixtures (the references differ, or a server fails)**
+
+| Case | native | python | otfabric |
+| --- | --- | --- | --- |
+| Setup Communication asking for 240 or 100 | 480 | 240, 100 | 240, 100 |
+| Read Var of 21 or 30 items | answers the first 20 (`0414`) | answers all | answers all |
+| Read answer larger than the PDU (463 or 600 bytes, or 2 × 300) | answered (beyond the PDU) | answered (beyond the PDU) | `0x8500` |
+| Write request of 453 bytes (one byte over the PDU) | accepted | accepted | connection closed |
+| Multi-item read of 11 to 15 or more items, read-only mode | **crash** (SIGSEGV after the answer) | answered | answered |
+| BIT read with count 2 | `0x05` | success | `0x05` |
+| DINT write, data transport `0x06`, length in bytes | `0x07` (reads it as bits) | `0x07` since v0.9.0 | accepted (reads it as bytes, as Wireshark does) |
+| Write data shorter than the item | `0x07` | `0x07` since v0.9.0 | `0x07` |
+| Data transport size `0x00` | accepted | accepted | `0x8104` |
+| Element count 0 | success | success | `0x05` |
+| Unknown area code | `0x0A` | `0x05` | `0x0A` |
+| Read transport size `0x00` | `0x05` | success | `0x06` |
+| Syntax ID `0xB0` | ignored | ignored | `0x8104` |
+| Byte read with the bit bits of the address set | `0x05` | success | `0x05` |
+| Timers and counters | `0x0A` | `0x0A` | `0x0A` (no fixture can register them) |
+| Unknown function `0x99` | no answer (timeout) | `0x8001`, ROSCTR 2 | `0x8104` |
+| PLC stop | accepted | accepted | `0x8104` |
+| SZL `0x0011`, `0x001C`, `0x0424`, `0x0131`, `0x0000` | refused (`d402`) | answered | `0x8104` |
+| Read clock | answered (time-dependent) | answered (time-dependent) | `0x8104` |
+
+The native crash is in Snap7's ResourceLess path, which the adapter uses only
+for a fixture with a read-only area; it is not reported upstream yet.
 
 ### Write to a read-only area: `0x03` and `0x0A`
 

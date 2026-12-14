@@ -1,0 +1,133 @@
+{
+  "$schema": "../schema/fixture.schema.json",
+  "schemaVersion": "1.1.0",
+  "id": "multi-item-read-only",
+  "revision": 1,
+  "description": "A Write Var job with items for a read-only DB among items for a read-write DB: only the read-only items are refused",
+  "tags": [
+    "multi-item",
+    "write",
+    "read-only"
+  ],
+  "requires": [
+    "access.read-only-enforce",
+    "area.db",
+    "operation.bit",
+    "operation.multi-item",
+    "operation.read",
+    "operation.write"
+  ],
+  "server": {
+    "rack": 0,
+    "slot": 2,
+    "pduSize": 480
+  },
+  "areas": [
+    {
+      "type": "db",
+      "number": 1,
+      "size": 16,
+      "access": "read-write"
+    },
+    {
+      "type": "db",
+      "number": 2,
+      "size": 16,
+      "access": "read-only",
+      "initial": {
+        "hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "operation": "multi-write",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "data": {
+            "hex": "0102"
+          },
+          "result": "accepted"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 0,
+          "data": {
+            "hex": "0304"
+          },
+          "result": "address-out-of-range"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 1,
+          "bit": 3,
+          "data": {
+            "hex": "01"
+          },
+          "result": "address-out-of-range"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 4,
+          "data": {
+            "hex": "0506"
+          },
+          "result": "accepted"
+        }
+      ]
+    },
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "length": 2,
+          "result": {
+            "hex": "0102"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 0,
+          "length": 2,
+          "result": {
+            "hex": "a0a1"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 4,
+          "length": 2,
+          "result": {
+            "hex": "0506"
+          }
+        }
+      ]
+    }
+  ],
+  "notes": "Both references refuse a write to a read-only DB with item code 0x0A (address-out-of-range), as read-only-reject records. At most 10 items: native Snap7 in the adapter's read-only mode crashes on longer jobs (docs/COMPATIBILITY.md)."
+}

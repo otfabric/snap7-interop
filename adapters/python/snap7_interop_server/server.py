@@ -25,9 +25,12 @@ _RC_OUT_OF_RANGE = 0x05
 _RC_NOT_AVAILABLE = 0x0A
 _RC_DATA_TYPE = 0x07
 
-# Transport sizes of a data item whose length is in bytes (DINTEGER, REAL,
-# OCTET STRING); the others (BIT, BYTE/WORD/DWORD, INTEGER) count bits.
-_BYTE_LENGTH_TRANSPORTS = (0x06, 0x07, 0x09)
+# Transport sizes of a data item whose length is in bytes, as native Snap7
+# reads them: REAL and OCTET STRING. The others (BIT, BYTE/WORD/DWORD,
+# INTEGER, and DINTEGER, which Wireshark counts in bytes) count bits.
+_BYTE_LENGTH_TRANSPORTS = (0x07, 0x09)
+# Element size in bytes of an S7ANY word length.
+_ELEMENT_SIZE = {0x02: 1, 0x03: 1, 0x04: 2, 0x05: 2, 0x06: 4, 0x07: 4, 0x08: 4, 0x1C: 2, 0x1D: 2}
 _ITEM_SPEC_LEN = 12
 
 _SRV_TO_S7 = {
@@ -202,6 +205,11 @@ class InteropServer(Server):
             if word_len == S7WordLen.BIT:
                 return self._handle_bit_write(request, area, db_number, write_data)
 
+            # The data must hold the item's elements, as native Snap7 checks.
+            want = int(addr_spec.get("count", 0)) * _ELEMENT_SIZE.get(int(word_len), 1)
+            if len(write_data) != want:
+                return self._item_error_write_response(request, _RC_DATA_TYPE)
+
             if start < 0 or start + len(write_data) > len(self.memory_areas[area_key]):
                 return self._item_error_write_response(request, _RC_OUT_OF_RANGE)
 
@@ -301,7 +309,9 @@ class InteropServer(Server):
                 offset += 4 + nbytes
                 if i < len(specs) - 1 and nbytes % 2:
                     offset += 1
-                if len(data) != nbytes:
+                if len(data) != nbytes or (
+                    spec.word_len != S7WordLen.BIT and nbytes != spec.byte_count
+                ):
                     codes.append(_RC_DATA_TYPE)
                     continue
                 codes.append(self._write_item(spec, data))
@@ -392,7 +402,7 @@ class InteropServer(Server):
             return_code = data_section[0]
             transport_size = data_section[1]
             data_length = struct.unpack(">H", data_section[2:4])[0]
-            if transport_size in (0x00, 0x09):
+            if transport_size in (0x00, *_BYTE_LENGTH_TRANSPORTS):
                 actual_data = data_section[4 : 4 + data_length]
             else:
                 nbytes = (data_length + 7) // 8

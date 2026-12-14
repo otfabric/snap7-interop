@@ -9,16 +9,23 @@
 # fixtures with the same capability tokens.
 basic-db	area.db,operation.read	Single zero-filled DB1 with a short hex prefix for smoke reads
 bit-access	area.db,operation.read,operation.write,operation.bit	Bit reads and writes within a DB byte
+block-list	area.db,operation.block-list	Block list (user data, block functions): the registered DBs are counted and no other block type
 concurrent-reads	area.db,operation.read,operation.concurrent-read	Multiple simultaneous clients read identical DB bytes
 floating-point	area.db,operation.read	IEEE-754 float32/float64 big-endian patterns
 integer-boundaries	area.db,operation.read	Signed/unsigned integer boundary values as compiled big-endian bytes
 large-read	area.db,operation.read	Large single-request DB read within negotiated PDU (go-s7comm chunks larger spans client-side)
+large-write	area.db,operation.read,operation.write	Write Var at the limit of a 480-byte PDU: 452 bytes in one item, read back
 last-valid-byte	area.db,operation.read	Read the last valid byte of a DB
 markers-io	area.markers,area.inputs,area.outputs,operation.read,operation.write	Markers, inputs and outputs for ReadMerkers/ReadInputs/ReadOutputs
+multi-item-read	area.db,area.inputs,area.markers,area.outputs,operation.bit,operation.multi-item,operation.read	Read Var jobs of several items: every area, odd lengths with fill bytes, bits, per-item errors, and the 20-item limit
+multi-item-read-only	access.read-only-enforce,area.db,operation.bit,operation.multi-item,operation.read,operation.write	A Write Var job with items for a read-only DB among items for a read-write DB: only the read-only items are refused
+multi-item-write	area.db,area.markers,area.outputs,operation.bit,operation.multi-item,operation.read,operation.write	Write Var jobs of several items: mixed areas, bits, odd lengths with fill bytes, a refused item among accepted ones, read back by a multi-item read
 multiple-dbs	area.db,operation.read,operation.write	Two DBs with distinct patterns for ReadDB/WriteDB coverage
 out-of-range	area.db,operation.read,operation.write	Out-of-range DB reads and writes must be rejected
+pdu-negotiation	area.db,operation.pdu-negotiation,operation.read	Setup Communication: a client asking for 480 bytes or more is granted 480
 read-only-reject	area.db,operation.read,operation.write,access.read-only-enforce	Writes to read-only DB must be rejected; reads still succeed
 reconnect-state	area.db,operation.read,operation.write,operation.reconnect	Write, reconnect, and observe preserved server memory
 typed-values	area.db,area.markers,operation.read	DB and markers initialized with typed scalar patches
 unaligned-range	area.db,operation.read	Unaligned multi-byte reads across odd offsets
+word-lengths	area.db,area.markers,operation.multi-item,operation.read,operation.word-length,operation.write	Reads and writes of S7ANY items with the word lengths CHAR, WORD, INT, DWORD, DINT and REAL, alone and in one job
 write-cycle	area.db,operation.read,operation.write	Accepted write mutates DB1 and is visible on subsequent read

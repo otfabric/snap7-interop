@@ -130,3 +130,35 @@ def srv_area(area: SrvArea):  # type: ignore[no-untyped-def]
     from snap7_interop_server.server import _SRV_TO_S7
 
     return _SRV_TO_S7[area]
+
+
+REAL, DINT = 0x08, 0x07
+
+
+def test_single_real_write_counts_bytes() -> None:
+    """A REAL item's data length (transport 0x07) is in bytes, as native Snap7 reads it."""
+    srv = server()
+    _, codes = answer(
+        srv,
+        job(0x05, [item(DB, 1, 4 * 8, 1, REAL)], data_item(b"\x3f\x80\x00\x00", 0x07, last=True)),
+    )
+    assert codes == b"\xff"
+    assert bytes(srv.memory_areas[(srv_area(SrvArea.DB), 1)][4:8]) == b"\x3f\x80\x00\x00"
+
+
+def test_single_write_with_short_data_is_refused() -> None:
+    """Data shorter than the item gets 0x07 and writes nothing, as native Snap7 answers."""
+    srv = server()
+    _, codes = answer(srv, job(0x05, [item(DB, 1, 0, 4)], data_item(b"\xaa\xbb", last=True)))
+    assert codes == b"\x07"
+    assert bytes(srv.memory_areas[(srv_area(SrvArea.DB), 1)][0:2]) == b"\x00\x01"
+
+
+def test_dint_data_length_counts_bits_like_native() -> None:
+    """Native Snap7 reads a DINTEGER (0x06) data length in bits: 4 is a mismatch (0x07)."""
+    srv = server()
+    _, codes = answer(
+        srv, job(0x05, [item(DB, 1, 8 * 8, 1, DINT)], b"\x00\x06\x00\x04\x01\x02\x03\x04")
+    )
+    assert codes == b"\x07"
+    assert bytes(srv.memory_areas[(srv_area(SrvArea.DB), 1)][8:12]) == bytes(range(8, 12))

@@ -1,0 +1,253 @@
+{
+  "$schema": "../schema/fixture.schema.json",
+  "schemaVersion": "1.1.0",
+  "id": "word-lengths",
+  "revision": 1,
+  "description": "Reads and writes of S7ANY items with the word lengths CHAR, WORD, INT, DWORD, DINT and REAL, alone and in one job",
+  "tags": [
+    "word-length",
+    "read",
+    "write"
+  ],
+  "requires": [
+    "area.db",
+    "area.markers",
+    "operation.multi-item",
+    "operation.read",
+    "operation.word-length",
+    "operation.write"
+  ],
+  "server": {
+    "rack": 0,
+    "slot": 2,
+    "pduSize": 480
+  },
+  "areas": [
+    {
+      "type": "db",
+      "number": 1,
+      "size": 64,
+      "access": "read-write",
+      "initial": {
+        "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      }
+    },
+    {
+      "type": "markers",
+      "size": 16,
+      "access": "read-write",
+      "initial": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 4,
+      "length": 2,
+      "wordLen": "char",
+      "result": {
+        "hex": "0405"
+      }
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 4,
+      "length": 4,
+      "wordLen": "word",
+      "result": {
+        "hex": "04050607"
+      }
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 6,
+      "length": 2,
+      "wordLen": "int",
+      "result": {
+        "hex": "0607"
+      }
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 8,
+      "length": 8,
+      "wordLen": "dword",
+      "result": {
+        "hex": "08090a0b0c0d0e0f"
+      }
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 12,
+      "length": 4,
+      "wordLen": "dint",
+      "result": {
+        "hex": "0c0d0e0f"
+      }
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 16,
+      "length": 4,
+      "wordLen": "real",
+      "result": {
+        "hex": "10111213"
+      }
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "markers"
+      },
+      "offset": 0,
+      "length": 4,
+      "wordLen": "word",
+      "result": {
+        "hex": "f0f1f2f3"
+      }
+    },
+    {
+      "operation": "write",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 32,
+      "wordLen": "word",
+      "data": {
+        "hex": "beef"
+      },
+      "result": "accepted"
+    },
+    {
+      "operation": "write",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 34,
+      "wordLen": "int",
+      "data": {
+        "hex": "1234"
+      },
+      "result": "accepted"
+    },
+    {
+      "operation": "write",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 36,
+      "wordLen": "dword",
+      "data": {
+        "hex": "01020304"
+      },
+      "result": "accepted"
+    },
+    {
+      "operation": "write",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 40,
+      "wordLen": "real",
+      "data": {
+        "hex": "3f800000"
+      },
+      "result": "accepted"
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 32,
+      "length": 12,
+      "result": {
+        "hex": "beef1234010203043f800000"
+      }
+    },
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "length": 2,
+          "wordLen": "int",
+          "result": {
+            "hex": "0001"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 40,
+          "length": 4,
+          "wordLen": "real",
+          "result": {
+            "hex": "3f800000"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 1,
+          "length": 1,
+          "wordLen": "char",
+          "result": {
+            "hex": "01"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 2,
+          "length": 4,
+          "wordLen": "dword",
+          "result": {
+            "hex": "f2f3f4f5"
+          }
+        }
+      ]
+    }
+  ],
+  "notes": "The servers answer with different data transport sizes (Snap7: 0x09 for CHAR, 0x05 for INT and DINT, 0x07 for REAL; python-snap7: 0x04), which the probe decodes to the same bytes. Writes send INT as 0x05 and REAL as 0x07, WORD and DWORD as 0x04. DINT and CHAR writes are left out: native Snap7 reads a DINTEGER (0x06) data length in bits, Wireshark in bytes (docs/COMPATIBILITY.md)."
+}

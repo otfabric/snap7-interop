@@ -14,8 +14,8 @@
     },
     "schemaVersion": {
       "type": "string",
-      "const": "1.0.0",
-      "description": "Source fixture schema version. Must match the compiler's supported schema (currently 1.0.0)."
+      "enum": ["1.0.0", "1.1.0"],
+      "description": "Source fixture schema version. 1.1.0 adds the operations multi-read, multi-write, negotiate and list-blocks and the fields wordLen, items, pduSize, negotiatedPduSize and blockCounts; a 1.0.0 fixture uses none of them. The compiled fixture records this version."
     },
     "id": {
       "type": "string",
@@ -46,7 +46,7 @@
     },
     "requires": {
       "type": "array",
-      "description": "Capability tokens the server must advertise. Missing capabilities cause an explicit skip, never a silent pass.\n\nKnown tokens:\n- area.db, area.markers, area.inputs, area.outputs\n- operation.read, operation.write, operation.bit\n- operation.concurrent-read, operation.reconnect\n- access.read-only-enforce\n\nSee docs/CAPABILITIES.md for the capability matrix.",
+      "description": "Capability tokens the server must advertise. Missing capabilities cause an explicit skip, never a silent pass.\n\nKnown tokens:\n- area.db, area.markers, area.inputs, area.outputs\n- operation.read, operation.write, operation.bit\n- operation.concurrent-read, operation.reconnect\n- operation.multi-item, operation.word-length, operation.pdu-negotiation, operation.block-list (schema 1.1.0)\n- access.read-only-enforce\n\nSee docs/CAPABILITIES.md for the capability matrix.",
       "items": {
         "type": "string",
         "minLength": 1,
@@ -386,16 +386,61 @@
         "protocol-failure"
       ]
     },
+    "wordLen": {
+      "title": "Word length",
+      "description": "S7ANY transport size of an item: byte (0x02, default), char (0x03), word (0x04), int (0x05), dword (0x06), dint (0x07), real (0x08). Element sizes: 1, 1, 2, 2, 4, 4, 4 bytes.",
+      "type": "string",
+      "enum": ["byte", "char", "word", "int", "dword", "dint", "real"]
+    },
+    "jobItem": {
+      "title": "Item of a multi-item job",
+      "description": "One item of a multi-read or multi-write. A read item has length (bytes) or bit; a write item has data. result is the item's expected outcome: bytes for a read that succeeds, or a normalizedOutcome.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["area", "offset", "result"],
+      "properties": {
+        "area": { "$ref": "#/$defs/areaRef" },
+        "offset": { "type": "integer", "minimum": 0 },
+        "bit": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "length": { "type": "integer", "minimum": 1 },
+        "wordLen": { "$ref": "#/$defs/wordLen" },
+        "data": { "$ref": "#/$defs/bytePayload" },
+        "result": {
+          "oneOf": [
+            { "$ref": "#/$defs/normalizedOutcome" },
+            { "$ref": "#/$defs/bytePayload" }
+          ]
+        }
+      }
+    },
     "expectation": {
       "title": "Black-box expectation",
       "description": "One probe step. Fields used depend on operation:\n- read / concurrent-read: offset + length (+ clients for concurrent-read); result is bytes or outcome\n- write: offset + data; result usually accepted\n- rejected-read / rejected-write: expect a normalized failure outcome\n- final-state: read-back check after prior mutations\n- reconnect: drop/reopen client session; result usually success; follow with read to prove preserved memory\n- bit ops: set bit on read/write when testing single-bit access",
       "type": "object",
       "additionalProperties": false,
-      "required": ["operation", "area"],
+      "required": ["operation"],
+      "allOf": [
+        {
+          "if": { "properties": { "operation": { "enum": ["read", "write", "rejected-read", "rejected-write", "final-state", "concurrent-read"] } } },
+          "then": { "required": ["area"], "properties": { "items": false, "pduSize": false, "negotiatedPduSize": false, "blockCounts": false } }
+        },
+        {
+          "if": { "properties": { "operation": { "enum": ["multi-read", "multi-write"] } } },
+          "then": { "required": ["items"], "properties": { "area": false, "offset": false, "bit": false, "length": false, "data": false, "result": false, "wordLen": false } }
+        },
+        {
+          "if": { "properties": { "operation": { "const": "negotiate" } } },
+          "then": { "required": ["pduSize", "negotiatedPduSize"], "properties": { "area": false, "items": false } }
+        },
+        {
+          "if": { "properties": { "operation": { "const": "list-blocks" } } },
+          "then": { "required": ["blockCounts"], "properties": { "area": false, "items": false } }
+        }
+      ],
       "properties": {
         "operation": {
           "type": "string",
-          "description": "Probe operation kind.\n- read: byte (or bit) read; compare to result\n- write: byte (or bit) write; result usually accepted\n- rejected-read: read must fail with normalized outcome\n- rejected-write: write must fail with normalized outcome\n- final-state: assert memory after earlier steps\n- reconnect: reconnect client; server memory must remain\n- concurrent-read: N clients read the same span and agree",
+          "description": "Probe operation kind.\n- read: byte (or bit) read; compare to result\n- write: byte (or bit) write; result usually accepted\n- rejected-read: read must fail with normalized outcome\n- rejected-write: write must fail with normalized outcome\n- final-state: assert memory after earlier steps\n- reconnect: reconnect client; server memory must remain\n- concurrent-read: N clients read the same span and agree\n- multi-read: one Read Var job with every entry of items (schema 1.1.0)\n- multi-write: one Write Var job with every entry of items (schema 1.1.0)\n- negotiate: a new session that asks for pduSize in Setup Communication; the answer must grant negotiatedPduSize (schema 1.1.0)\n- list-blocks: the block list (user data, block functions, list blocks); the count of each listed block type must match blockCounts (schema 1.1.0)",
           "enum": [
             "read",
             "write",
@@ -403,8 +448,50 @@
             "rejected-write",
             "final-state",
             "reconnect",
-            "concurrent-read"
+            "concurrent-read",
+            "multi-read",
+            "multi-write",
+            "negotiate",
+            "list-blocks"
           ]
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "description": "For multi-read and multi-write: the items of the job, in order. At most 20, the item limit of Snap7 (MaxVars).",
+          "items": { "$ref": "#/$defs/jobItem" }
+        },
+        "wordLen": {
+          "$ref": "#/$defs/wordLen",
+          "description": "Transport size (word length) of the S7ANY item. length counts bytes and must be a multiple of the element size. Default byte."
+        },
+        "pduSize": {
+          "type": "integer",
+          "minimum": 240,
+          "maximum": 65535,
+          "description": "For negotiate: the PDU size the probe asks for."
+        },
+        "negotiatedPduSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "For negotiate: the PDU size the server must grant."
+        },
+        "blockCounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "For list-blocks: the expected count of each listed block type. Types not listed are not checked.",
+          "properties": {
+            "OB": { "type": "integer", "minimum": 0 },
+            "FC": { "type": "integer", "minimum": 0 },
+            "FB": { "type": "integer", "minimum": 0 },
+            "DB": { "type": "integer", "minimum": 0 },
+            "SFC": { "type": "integer", "minimum": 0 },
+            "SFB": { "type": "integer", "minimum": 0 },
+            "SDB": { "type": "integer", "minimum": 0 }
+          }
         },
         "clients": {
           "type": "integer",
