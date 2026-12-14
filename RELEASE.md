@@ -18,7 +18,10 @@ Tags are immutable. A fix is a new version.
 
 ---
 
-## Unreleased
+## v0.9.0
+
+**Date:** 2026-12-14
+**Previous release:** v0.8.0
 
 ### Summary
 
