@@ -25,7 +25,20 @@ const (
 	codeAccessDenied = 0x03
 	codeBadAddress   = 0x05
 	codeNoObject     = 0x0A
+	codeDataType     = 0x07
 )
+
+// elementSize returns the bytes of one element of an S7ANY transport size.
+func elementSize(transport byte) int {
+	switch transport {
+	case 0x04, 0x05:
+		return 2
+	case 0x06, 0x07, 0x08:
+		return 4
+	default:
+		return 1
+	}
+}
 
 // Memory answers COTP and S7 requests from its areas.
 type Memory struct {
@@ -76,22 +89,89 @@ func (m *Memory) Reply(payload []byte) []byte {
 	}
 	param, data := s7[10:10+paramLen], s7[10+paramLen:10+paramLen+dataLen]
 	ref := s7[4:6]
+	if s7[1] == 0x07 {
+		return m.userData(ref, param)
+	}
 	switch param[0] {
 	case 0xF0:
-		return ack(ref, append([]byte(nil), param...), nil)
+		granted := append([]byte(nil), param...)
+		if len(granted) >= 8 && binary.BigEndian.Uint16(granted[6:8]) > maxPDU {
+			binary.BigEndian.PutUint16(granted[6:8], maxPDU)
+		}
+		return ack(ref, granted, nil)
 	case 0x04:
-		if len(param) < 14 {
+		n := int(param[1])
+		if n < 1 || len(param) < 2+12*n {
 			return nil
 		}
-		return ack(ref, []byte{0x04, 0x01}, m.read(param[2:14]))
+		var out []byte
+		for i := 0; i < n; i++ {
+			it := m.read(param[2+12*i : 14+12*i])
+			out = append(out, it...)
+			if i < n-1 && len(it) > 4 && (len(it)-4)%2 == 1 {
+				out = append(out, 0x00)
+			}
+		}
+		return ack(ref, []byte{0x04, byte(n)}, out)
 	case 0x05:
-		if len(param) < 14 || len(data) < 4 {
+		n := int(param[1])
+		if n < 1 || len(param) < 2+12*n {
 			return nil
 		}
-		return ack(ref, []byte{0x05, 0x01}, []byte{m.write(param[2:14], data[4:])})
+		codes := make([]byte, n)
+		off := 0
+		for i := 0; i < n; i++ {
+			if off+4 > len(data) {
+				codes[i] = codeDataType
+				continue
+			}
+			size := int(binary.BigEndian.Uint16(data[off+2 : off+4]))
+			switch data[off+1] {
+			case 0x03, 0x04, 0x05:
+				size = (size + 7) / 8
+			}
+			if off+4+size > len(data) {
+				codes[i] = codeDataType
+				off = len(data)
+				continue
+			}
+			codes[i] = m.write(param[2+12*i:14+12*i], data[off+4:off+4+size])
+			off += 4 + size
+			if i < n-1 && size%2 == 1 {
+				off++
+			}
+		}
+		return ack(ref, []byte{0x05, byte(n)}, codes)
 	default:
 		return nil
 	}
+}
+
+// maxPDU is the largest PDU size the fake grants.
+const maxPDU = 480
+
+// userData answers the block list (block functions, list blocks) with the
+// count of DB areas; anything else with error 0x8104.
+func (m *Memory) userData(ref, param []byte) []byte {
+	out := []byte{0x02, 0xF0, 0x80, 0x32, 0x07, 0x00, 0x00, ref[0], ref[1], 0x00, 0x0C}
+	if len(param) < 8 || param[5] != 0x43 || param[6] != 0x01 {
+		out = append(out, 0x00, 0x04)
+		out = append(out, 0x00, 0x01, 0x12, 0x08, 0x12, 0x80|param[5]&0x0F, param[6], 0x00, 0x00, 0x00, 0x81, 0x04)
+		return append(out, 0x0A, 0x00, 0x00, 0x00)
+	}
+	m.mu.Lock()
+	dbs := 0
+	for a := range m.areas {
+		if a.Type == "db" {
+			dbs++
+		}
+	}
+	m.mu.Unlock()
+	list := []byte{0x00, 0x38, 0x00, 0x00, 0x00, 0x41, byte(dbs >> 8), byte(dbs)}
+	out = append(out, 0x00, byte(4+len(list)))
+	out = append(out, 0x00, 0x01, 0x12, 0x08, 0x12, 0x83, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00)
+	out = append(out, 0xFF, 0x09, 0x00, byte(len(list)))
+	return append(out, list...)
 }
 
 // ack builds a COTP data TPDU holding an S7 ack-data PDU.
@@ -121,6 +201,9 @@ func item(b []byte) (a Area, bitOffset, count int, bit, ok bool) {
 		return a, 0, 0, false, false
 	}
 	bitOffset = int(b[9])<<16 | int(b[10])<<8 | int(b[11])
+	if b[3] != 0x01 {
+		count *= elementSize(b[3])
+	}
 	return a, bitOffset, count, b[3] == 0x01, true
 }
 
@@ -176,8 +259,11 @@ func (m *Memory) write(b, value []byte) byte {
 		}
 		return codeOK
 	}
-	if start+count > len(mem) || len(value) < count {
+	if start+count > len(mem) {
 		return codeBadAddress
+	}
+	if len(value) != count {
+		return codeDataType
 	}
 	copy(mem[start:], value[:count])
 	return codeOK

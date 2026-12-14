@@ -34,9 +34,7 @@ class Snap7ServerAdapter:
                 raise ValueError("invalid DB number")
             index = area.number
         # python-snap7 keeps this bytearray for the server lifetime.
-        rc = self._server.register_area_with_access(
-            srv_area, index, area.data, area.access
-        )
+        rc = self._server.register_area_with_access(srv_area, index, area.data, area.access)
         if rc != 0:
             raise RuntimeError(f"register_area failed with code {rc}")
 

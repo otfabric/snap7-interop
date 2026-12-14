@@ -1,0 +1,62 @@
+{
+  "$schema": "../schema/fixture.schema.json",
+  "schemaVersion": "1.1.0",
+  "id": "pdu-negotiation",
+  "revision": 1,
+  "description": "Setup Communication: a client asking for 480 bytes or more is granted 480",
+  "tags": [
+    "setup",
+    "pdu"
+  ],
+  "requires": [
+    "area.db",
+    "operation.pdu-negotiation",
+    "operation.read"
+  ],
+  "server": {
+    "rack": 0,
+    "slot": 2,
+    "pduSize": 480
+  },
+  "areas": [
+    {
+      "type": "db",
+      "number": 1,
+      "size": 16,
+      "access": "read-write",
+      "initial": {
+        "hex": "000102030405060708090a0b0c0d0e0f"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "operation": "negotiate",
+      "pduSize": 480,
+      "negotiatedPduSize": 480
+    },
+    {
+      "operation": "negotiate",
+      "pduSize": 960,
+      "negotiatedPduSize": 480
+    },
+    {
+      "operation": "negotiate",
+      "pduSize": 2000,
+      "negotiatedPduSize": 480
+    },
+    {
+      "operation": "read",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 0,
+      "length": 16,
+      "result": {
+        "hex": "000102030405060708090a0b0c0d0e0f"
+      }
+    }
+  ],
+  "notes": "Requests below 480 are left out: native Snap7 grants 480 whatever the client asks for, python-snap7 and go-s7comm grant the smaller size (docs/COMPATIBILITY.md)."
+}

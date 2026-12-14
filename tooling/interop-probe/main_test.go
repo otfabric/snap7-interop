@@ -229,7 +229,7 @@ func TestCapabilities(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 10 || lines[0] != "access.read-only-enforce" || !sort.StringsAreSorted(lines) {
+	if len(lines) != 14 || lines[0] != "access.read-only-enforce" || !sort.StringsAreSorted(lines) {
 		t.Fatalf("capabilities = %q", lines)
 	}
 	if code := run([]string{"capabilities"}); code != 0 {

@@ -24,6 +24,7 @@ const (
 	CodeHexLength       = "E_HEX_LENGTH"
 	CodeBulkInitializer = "E_BULK_INITIALIZER"
 	CodeUnknownField    = "E_UNKNOWN_FIELD"
+	CodeExpectation     = "E_EXPECTATION"
 )
 
 // Diagnostic is a structured validation finding.

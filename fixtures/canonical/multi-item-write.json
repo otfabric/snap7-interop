@@ -1,0 +1,234 @@
+{
+  "$schema": "../schema/fixture.schema.json",
+  "schemaVersion": "1.1.0",
+  "id": "multi-item-write",
+  "revision": 1,
+  "description": "Write Var jobs of several items: mixed areas, bits, odd lengths with fill bytes, a refused item among accepted ones, read back by a multi-item read",
+  "tags": [
+    "multi-item",
+    "write",
+    "bit"
+  ],
+  "requires": [
+    "area.db",
+    "area.markers",
+    "area.outputs",
+    "operation.bit",
+    "operation.multi-item",
+    "operation.read",
+    "operation.write"
+  ],
+  "server": {
+    "rack": 0,
+    "slot": 2,
+    "pduSize": 480
+  },
+  "areas": [
+    {
+      "type": "db",
+      "number": 1,
+      "size": 64,
+      "access": "read-write"
+    },
+    {
+      "type": "markers",
+      "size": 16,
+      "access": "read-write"
+    },
+    {
+      "type": "outputs",
+      "size": 16,
+      "access": "read-write"
+    }
+  ],
+  "expectations": [
+    {
+      "operation": "multi-write",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "data": {
+            "hex": "0a0b0c"
+          },
+          "result": "accepted"
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 2,
+          "bit": 3,
+          "data": {
+            "hex": "01"
+          },
+          "result": "accepted"
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 4,
+          "data": {
+            "hex": "1122"
+          },
+          "result": "accepted"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 10,
+          "data": {
+            "hex": "33"
+          },
+          "result": "accepted"
+        }
+      ]
+    },
+    {
+      "operation": "multi-write",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 20,
+          "data": {
+            "hex": "4455"
+          },
+          "result": "accepted"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 63,
+          "data": {
+            "hex": "6677"
+          },
+          "result": "address-out-of-range"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 9
+          },
+          "offset": 0,
+          "data": {
+            "hex": "01"
+          },
+          "result": "address-out-of-range"
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 5,
+          "data": {
+            "hex": "88"
+          },
+          "result": "accepted"
+        }
+      ]
+    },
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "length": 4,
+          "result": {
+            "hex": "0a0b0c00"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 2,
+          "length": 1,
+          "result": {
+            "hex": "08"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 4,
+          "length": 2,
+          "result": {
+            "hex": "1122"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 10,
+          "length": 1,
+          "result": {
+            "hex": "33"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 20,
+          "length": 2,
+          "result": {
+            "hex": "4455"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 63,
+          "length": 1,
+          "result": {
+            "hex": "00"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 5,
+          "length": 1,
+          "result": {
+            "hex": "88"
+          }
+        }
+      ]
+    },
+    {
+      "operation": "final-state",
+      "area": {
+        "type": "db",
+        "number": 1
+      },
+      "offset": 0,
+      "length": 22,
+      "result": {
+        "hex": "0a0b0c00000000000000330000000000000000004455"
+      }
+    }
+  ],
+  "notes": "Items are applied one by one: the out-of-range item and the item for the missing DB9 write nothing, and the others are applied."
+}

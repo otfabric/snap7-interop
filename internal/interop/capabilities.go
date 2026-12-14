@@ -11,6 +11,10 @@ var DefaultCapabilities = map[string]bool{
 	"operation.bit":             true,
 	"operation.concurrent-read": true,
 	"operation.reconnect":       true,
+	"operation.multi-item":      true,
+	"operation.word-length":     true,
+	"operation.pdu-negotiation": true,
+	"operation.block-list":      true,
 	"access.read-only-enforce":  true,
 }
 

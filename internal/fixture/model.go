@@ -65,13 +65,47 @@ type ValuePatch struct {
 }
 
 type Expectation struct {
-	Operation string       `json:"operation"`
-	Area      AreaRef      `json:"area"`
-	Offset    *int         `json:"offset,omitempty"`
-	Bit       *int         `json:"bit,omitempty"`
-	Length    *int         `json:"length,omitempty"`
-	Data      *BytePayload `json:"data,omitempty"`
-	Result    any          `json:"result,omitempty"`
+	Operation         string         `json:"operation"`
+	Area              *AreaRef       `json:"area,omitempty"`
+	Offset            *int           `json:"offset,omitempty"`
+	Bit               *int           `json:"bit,omitempty"`
+	Length            *int           `json:"length,omitempty"`
+	WordLen           string         `json:"wordLen,omitempty"`
+	Data              *BytePayload   `json:"data,omitempty"`
+	Result            any            `json:"result,omitempty"`
+	Items             []JobItem      `json:"items,omitempty"`
+	PDUSize           *int           `json:"pduSize,omitempty"`
+	NegotiatedPDUSize *int           `json:"negotiatedPduSize,omitempty"`
+	BlockCounts       map[string]int `json:"blockCounts,omitempty"`
+}
+
+// JobItem is one item of a multi-read or multi-write (schema 1.1.0).
+type JobItem struct {
+	Area    AreaRef      `json:"area"`
+	Offset  int          `json:"offset"`
+	Bit     *int         `json:"bit,omitempty"`
+	Length  *int         `json:"length,omitempty"`
+	WordLen string       `json:"wordLen,omitempty"`
+	Data    *BytePayload `json:"data,omitempty"`
+	Result  any          `json:"result"`
+}
+
+// MaxJobItems is the item limit of a multi-item job: Snap7's MaxVars.
+const MaxJobItems = 20
+
+// WordLenSize returns the element size in bytes of a schema word length
+// ("" is byte), or 0 for an unknown one.
+func WordLenSize(w string) int {
+	switch w {
+	case "", "byte", "char":
+		return 1
+	case "word", "int":
+		return 2
+	case "dword", "dint", "real":
+		return 4
+	default:
+		return 0
+	}
 }
 
 type AreaRef struct {

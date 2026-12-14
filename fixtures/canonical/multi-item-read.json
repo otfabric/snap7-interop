@@ -1,0 +1,413 @@
+{
+  "$schema": "../schema/fixture.schema.json",
+  "schemaVersion": "1.1.0",
+  "id": "multi-item-read",
+  "revision": 1,
+  "description": "Read Var jobs of several items: every area, odd lengths with fill bytes, bits, per-item errors, and the 20-item limit",
+  "tags": [
+    "multi-item",
+    "read",
+    "bit"
+  ],
+  "requires": [
+    "area.db",
+    "area.inputs",
+    "area.markers",
+    "area.outputs",
+    "operation.bit",
+    "operation.multi-item",
+    "operation.read"
+  ],
+  "server": {
+    "rack": 0,
+    "slot": 2,
+    "pduSize": 480
+  },
+  "areas": [
+    {
+      "type": "db",
+      "number": 1,
+      "size": 64,
+      "access": "read-write",
+      "initial": {
+        "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      }
+    },
+    {
+      "type": "db",
+      "number": 2,
+      "size": 32,
+      "access": "read-write",
+      "initial": {
+        "hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
+      }
+    },
+    {
+      "type": "markers",
+      "size": 16,
+      "access": "read-write",
+      "initial": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      }
+    },
+    {
+      "type": "inputs",
+      "size": 16,
+      "access": "read-write",
+      "initial": {
+        "hex": "e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+      }
+    },
+    {
+      "type": "outputs",
+      "size": 16,
+      "access": "read-write",
+      "initial": {
+        "hex": "d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 1,
+          "length": 3,
+          "result": {
+            "hex": "010203"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 0,
+          "length": 2,
+          "result": {
+            "hex": "f0f1"
+          }
+        },
+        {
+          "area": {
+            "type": "inputs"
+          },
+          "offset": 0,
+          "bit": 5,
+          "result": {
+            "hex": "01"
+          }
+        }
+      ]
+    },
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "length": 2,
+          "result": {
+            "hex": "0001"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 9
+          },
+          "offset": 0,
+          "length": 4,
+          "result": "address-out-of-range"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 62,
+          "length": 4,
+          "result": "address-out-of-range"
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 15,
+          "length": 1,
+          "result": {
+            "hex": "af"
+          }
+        }
+      ]
+    },
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 0,
+          "bit": 7,
+          "result": {
+            "hex": "01"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 0,
+          "bit": 0,
+          "result": {
+            "hex": "00"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 1,
+          "bit": 0,
+          "result": {
+            "hex": "01"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 1,
+          "length": 1,
+          "result": {
+            "hex": "d1"
+          }
+        }
+      ]
+    },
+    {
+      "operation": "multi-read",
+      "items": [
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 0,
+          "length": 1,
+          "result": {
+            "hex": "00"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 1,
+          "length": 2,
+          "result": {
+            "hex": "a1a2"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 2,
+          "length": 3,
+          "result": {
+            "hex": "f2f3f4"
+          }
+        },
+        {
+          "area": {
+            "type": "inputs"
+          },
+          "offset": 3,
+          "length": 1,
+          "result": {
+            "hex": "e3"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 4,
+          "length": 2,
+          "result": {
+            "hex": "d4d5"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 5,
+          "length": 3,
+          "result": {
+            "hex": "050607"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 6,
+          "length": 1,
+          "result": {
+            "hex": "a6"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 7,
+          "length": 2,
+          "result": {
+            "hex": "f7f8"
+          }
+        },
+        {
+          "area": {
+            "type": "inputs"
+          },
+          "offset": 8,
+          "length": 3,
+          "result": {
+            "hex": "e8e9ea"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 9,
+          "length": 1,
+          "result": {
+            "hex": "d9"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 10,
+          "length": 2,
+          "result": {
+            "hex": "0a0b"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 11,
+          "length": 3,
+          "result": {
+            "hex": "abacad"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 0,
+          "length": 1,
+          "result": {
+            "hex": "f0"
+          }
+        },
+        {
+          "area": {
+            "type": "inputs"
+          },
+          "offset": 1,
+          "length": 2,
+          "result": {
+            "hex": "e1e2"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 2,
+          "length": 3,
+          "result": {
+            "hex": "d2d3d4"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 1
+          },
+          "offset": 3,
+          "length": 1,
+          "result": {
+            "hex": "03"
+          }
+        },
+        {
+          "area": {
+            "type": "db",
+            "number": 2
+          },
+          "offset": 4,
+          "length": 2,
+          "result": {
+            "hex": "a4a5"
+          }
+        },
+        {
+          "area": {
+            "type": "markers"
+          },
+          "offset": 5,
+          "length": 3,
+          "result": {
+            "hex": "f5f6f7"
+          }
+        },
+        {
+          "area": {
+            "type": "inputs"
+          },
+          "offset": 6,
+          "length": 1,
+          "result": {
+            "hex": "e6"
+          }
+        },
+        {
+          "area": {
+            "type": "outputs"
+          },
+          "offset": 7,
+          "length": 2,
+          "result": {
+            "hex": "d7d8"
+          }
+        }
+      ]
+    }
+  ],
+  "notes": "One job per expectation. Every item but the last carries a fill byte when its data has an odd length. The 20-item job is the item limit of Snap7 (MaxVars). Every area is read-write: native Snap7 in the adapter's read-only mode crashes on jobs of more than about 10 items (docs/COMPATIBILITY.md)."
+}

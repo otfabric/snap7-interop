@@ -54,7 +54,10 @@ Both servers expose classic S7 communication over ISO-on-TCP (container port
 | Boundaries | unaligned spans, last valid byte, out-of-range reject | `unaligned-range`, `last-valid-byte`, `out-of-range` |
 | Access policy | read-only write reject (normalized outcome) | `read-only-reject` |
 | Session / load | concurrent readers, reconnect with preserved memory | `concurrent-reads`, `reconnect-state` |
-| PDU | large single-request read within negotiated PDU | `large-read` |
+| PDU | Setup Communication, a single read and write filling a 480-byte PDU | `pdu-negotiation`, `large-read`, `large-write` |
+| Multi-item jobs | Read Var and Write Var of up to 20 items, per-item outcomes | `multi-item-read`, `multi-item-write`, `multi-item-read-only` |
+| Word lengths | CHAR, WORD, INT, DWORD, DINT and REAL items | `word-lengths` |
+| Block list | block counts by type | `block-list` |
 
 Normalized probe outcomes used in expectations:
 
@@ -91,7 +94,7 @@ Client API mapping for go-s7comm is in
 | Production PLC simulator | **out of scope** | Test infrastructure only; see [SECURITY.md](SECURITY.md) |
 | Timers / counters areas | **deferred** | Need equivalent semantics on both adapters before schema freeze |
 | Identify / SZL / CPU state / diagnostics | **deferred** | Upstream-specific; characterize both servers first |
-| Block list / upload / download | **deferred** | Outside memory interop contract |
+| Block upload / download | **deferred** | Outside memory interop contract (the block list is covered by `block-list`) |
 | Client-only APIs (`ProbeReadableRanges`, `CompareRead`, discovery, rack/slot probe) | **not fixture-gated here** | Orchestration belongs in the client; servers covered by OOR/span/memory fixtures |
 | Multi-PDU client chunking beyond negotiated PDU | **client-side** | `large-read` covers a large *single* request; go-s7comm chunks larger spans |
 | Distinct wire code for “write-protected” (`0x03`) | **classified difference** | Stock Snap7 ResourceLess rejects as `0x0A`; both adapters match that surface. The otfabric image sends the Siemens `0x03`, as a recorded S7-1200 does ([COMPATIBILITY.md](docs/COMPATIBILITY.md#write-to-a-read-only-area-0x03-and-0x0a)) |
@@ -109,7 +112,8 @@ Potential follow-ups (not blockers for current GHCR consumption):
 | AddressSanitizer / UndefinedBehaviorSanitizer CI for the native adapter | Optional hardening for `adapters/native` |
 | Timers / counters memory areas | Characterize both adapters, then extend schema + fixtures |
 | Identify / SZL / CPU state / diagnostics | Characterize both adapters before freezing expectations |
-| Block list / upload / download | Outside current memory interop contract |
+| Block upload / download | Outside current memory interop contract |
+| Native Snap7 crash on multi-item jobs in read-only mode | Characterised in [COMPATIBILITY.md](docs/COMPATIBILITY.md#characterisation-of-the-schema-11-operations); not yet reported upstream |
 | Real-CPU read-only write capture | Recorded for an S7-1200 (CPU 1214C, V4.2: item `0x03`, [COMPATIBILITY.md](docs/COMPATIBILITY.md#write-to-a-read-only-area-0x03-and-0x0a)); an S7-300 or S7-1500 is still open ([#19](https://github.com/otfabric/snap7-interop/issues/19)) |
 | Optimized S7-1200/1500 DB addressing | Out of v1 scope until characterized |
 

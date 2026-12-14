@@ -28,6 +28,11 @@ Fixture catalog: [FIXTURES.md](FIXTURES.md).
 | Large read within PDU | DB | `large-read` | covered |
 | Concurrent readers | DB | `concurrent-reads` | covered |
 | Reconnect + preserved state | DB | `reconnect-state` | covered |
+| Multi-item read and write | any | `multi-item-read`, `multi-item-write`, `multi-item-read-only` | covered |
+| Word-length items (CHAR, WORD, INT, DWORD, DINT, REAL) | DB/markers | `word-lengths` | covered |
+| PDU negotiation | — | `pdu-negotiation` | covered (480 and above) |
+| Large write within PDU | DB | `large-write` | covered |
+| `ListBlocks` (counts) | — | `block-list` | covered on the references; go-s7comm's server does not serve it |
 
 All rows above pass `make interop` on both pinned server images.
 
@@ -39,7 +44,7 @@ All rows above pass `make interop` on both pinned server images.
 | `CompareRead` | client-side | Multi-session orchestration in the client |
 | `Discover` / `ProbeRackSlots` | out of server memory scope | Network topology, not fixture memory contract |
 | `Identify` / `GetCPUState` / SZL / diag | **deferred** | Characterize both servers before freezing expectations |
-| `ListBlocks` / `UploadBlock` | **deferred** | Outside initial memory interop scope |
+| `UploadBlock` | **deferred** | Outside initial memory interop scope |
 | Timers / counters (`AreaTimer` / `AreaCounter`) | **deferred** | Need equivalent semantics on both adapters |
 | Multi-PDU chunking of spans larger than PDU | client-side (M7) | `large-read` is a large *single* request; chunking is go-s7comm `ReadArea` |
 

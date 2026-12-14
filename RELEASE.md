@@ -18,6 +18,28 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.9.0
+
+**Date:** 2026-12-14
+**Previous release:** v0.8.0
+
+### Summary
+
+Fixture schema 1.1.0 and seven fixtures for what the matrix did not cover: multi-item Read Var and Write Var jobs, word lengths, PDU negotiation, a write filling the PDU and the block list. The python adapter's data lengths of a write now match native Snap7. The container contract is unchanged; the 15 existing fixtures and their compiled form are unchanged.
+
+### Added
+
+- **Fixture schema 1.1.0.** Operations `multi-read`, `multi-write` (`items`, 1 to 20), `negotiate` (`pduSize`, `negotiatedPduSize`) and `list-blocks` (`blockCounts`), and `wordLen` for a read, write or item. A 1.0.0 fixture may not use them (`E_EXPECTATION`). The compiler records each fixture's own schema version. Capability tokens `operation.multi-item`, `operation.word-length`, `operation.pdu-negotiation` and `operation.block-list` (docs/CAPABILITIES.md).
+- **Fixtures** `multi-item-read`, `multi-item-write`, `multi-item-read-only`, `word-lengths`, `pdu-negotiation`, `large-write` and `block-list` (docs/FIXTURES.md). They pass on both references; the `otfabric` image has two new known differences (`0x03` for read-only items, no block functions).
+- **interop-probe** sends multi-item jobs, typed items, a requested PDU size and the block list. A multi-item step reports every item (`items`) and sums them up in `bytesHex`.
+- **docs/COMPATIBILITY.md** records the characterisation behind the fixtures: what the references agree on, and where they differ (PDU sizes below 480, more than 20 items, answers beyond the PDU, odd addressing, SZL, clock, unknown functions). Native Snap7 crashes on a multi-item read of more than about 10 items in ResourceLess mode, which the adapter uses for a read-only area; fixtures with a read-only area stay at 10 items.
+
+### Fixed
+
+- **python adapter, data lengths of a write.** A REAL (`0x07`) data length is in bytes (python-snap7 wrote 1 byte of 4). A write whose data does not fill the item is refused with `0x07` (python-snap7 wrote the partial data). A DINTEGER (`0x06`) length counts bits in both the single- and the multi-item path, as native Snap7 reads it. v0.8.0's notes said DINTEGER lengths were in bytes in the multi-item path: that differed from native Snap7 and is corrected here.
+
+---
+
 ## v0.8.0
 
 **Date:** 2026-12-14

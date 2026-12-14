@@ -223,8 +223,80 @@ func semanticValidate(src SourceFixture) []Diagnostic {
 			Message: fmt.Sprintf("too many expectations: %d > %d", len(src.Expectations), MaxExpectations),
 		})
 	}
+	for i, exp := range src.Expectations {
+		diags = append(diags, validateExpectation(src, exp, fmt.Sprintf("/expectations/%d", i))...)
+	}
 
 	return diags
+}
+
+// newOperations and newFields are what schema 1.1.0 adds; a 1.0.0 fixture
+// uses none of them.
+var newOperations = map[string]bool{"multi-read": true, "multi-write": true, "negotiate": true, "list-blocks": true}
+
+// validateExpectation checks what the schema cannot: the schema version of
+// what an expectation uses, the item limit, and that a length is a whole
+// number of elements of its word length.
+func validateExpectation(src SourceFixture, exp Expectation, base string) []Diagnostic {
+	var diags []Diagnostic
+	bad := func(path, format string, args ...any) {
+		diags = append(diags, Diagnostic{Code: CodeExpectation, Path: path, Message: fmt.Sprintf(format, args...)})
+	}
+	uses11 := newOperations[exp.Operation] || exp.WordLen != "" || len(exp.Items) > 0 ||
+		exp.PDUSize != nil || exp.NegotiatedPDUSize != nil || exp.BlockCounts != nil
+	if uses11 && src.SchemaVersion == "1.0.0" {
+		bad(base, "operation %q or its fields need schemaVersion 1.1.0", exp.Operation)
+	}
+	checkWordLen(exp.WordLen, exp.Length, exp.Bit, exp.Data, base, bad)
+	if len(exp.Items) > MaxJobItems {
+		bad(base+"/items", "%d items; a job has at most %d", len(exp.Items), MaxJobItems)
+	}
+	for j, it := range exp.Items {
+		path := fmt.Sprintf("%s/items/%d", base, j)
+		switch exp.Operation {
+		case "multi-read":
+			if it.Data != nil {
+				bad(path+"/data", "a read item has no data")
+			}
+			if (it.Length == nil) == (it.Bit == nil) {
+				bad(path, "a read item has length or bit, not both")
+			}
+		case "multi-write":
+			if it.Data == nil {
+				bad(path+"/data", "a write item needs data")
+			}
+			if it.Length != nil {
+				bad(path+"/length", "a write item's length is its data")
+			}
+			if _, ok := it.Result.(string); !ok {
+				bad(path+"/result", "a write item's result is an outcome")
+			}
+		}
+		if it.Area.Type == "db" && it.Area.Number == nil {
+			bad(path+"/area/number", "db area requires number")
+		}
+		checkWordLen(it.WordLen, it.Length, it.Bit, it.Data, path, bad)
+	}
+	if exp.NegotiatedPDUSize != nil && exp.PDUSize != nil && *exp.NegotiatedPDUSize > *exp.PDUSize {
+		bad(base+"/negotiatedPduSize", "a server grants at most the PDU size asked for (%d > %d)", *exp.NegotiatedPDUSize, *exp.PDUSize)
+	}
+	return diags
+}
+
+func checkWordLen(wordLen string, length, bit *int, data *BytePayload, base string, bad func(string, string, ...any)) {
+	size := WordLenSize(wordLen)
+	if wordLen == "" || size == 0 {
+		return
+	}
+	if bit != nil && wordLen != "byte" {
+		bad(base+"/wordLen", "a bit item has no word length")
+	}
+	if length != nil && *length%size != 0 {
+		bad(base+"/length", "length %d is not a whole number of %s elements (%d bytes)", *length, wordLen, size)
+	}
+	if data != nil && data.Hex != "" && (len(data.Hex)/2)%size != 0 {
+		bad(base+"/data", "data of %d bytes is not a whole number of %s elements (%d bytes)", len(data.Hex)/2, wordLen, size)
+	}
 }
 
 func areaKey(a Area) string {
