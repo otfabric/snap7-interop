@@ -113,7 +113,7 @@ Potential follow-ups (not blockers for current GHCR consumption):
 | Timers / counters memory areas | Characterize both adapters, then extend schema + fixtures |
 | Identify / SZL / CPU state / diagnostics | Characterize both adapters before freezing expectations |
 | Block upload / download | Outside current memory interop contract |
-| Native Snap7 crash on multi-item jobs in read-only mode | Characterised in [COMPATIBILITY.md](docs/COMPATIBILITY.md#characterisation-of-the-schema-11-operations); not yet reported upstream |
+| Native Snap7 crash on multi-item jobs in read-only mode | Characterised in [COMPATIBILITY.md](docs/COMPATIBILITY.md#characterisation-of-the-schema-11-operations); reported as [SCADACS/snap7#27](https://github.com/SCADACS/snap7/issues/27) |
 | Real-CPU read-only write capture | Recorded for an S7-1200 (CPU 1214C, V4.2: item `0x03`, [COMPATIBILITY.md](docs/COMPATIBILITY.md#write-to-a-read-only-area-0x03-and-0x0a)); an S7-300 or S7-1500 is still open ([#19](https://github.com/otfabric/snap7-interop/issues/19)) |
 | Optimized S7-1200/1500 DB addressing | Out of v1 scope until characterized |
 

@@ -112,7 +112,8 @@ each to the same bytes. Native's fill byte is not initialised (for example
 | Read clock | answered (time-dependent) | answered (time-dependent) | `0x8104` |
 
 The native crash is in Snap7's ResourceLess path, which the adapter uses only
-for a fixture with a read-only area; it is not reported upstream yet.
+for a fixture with a read-only area. Reported upstream as
+[SCADACS/snap7#27](https://github.com/SCADACS/snap7/issues/27).
 
 ### Write to a read-only area: `0x03` and `0x0A`
 
