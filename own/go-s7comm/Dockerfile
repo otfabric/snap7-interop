@@ -17,7 +17,7 @@ ARG BASE_REGISTRY=docker.io/library
 # golang:1.27.4-trixie and debian:trixie-slim, multi-arch indexes
 # (linux/amd64 and linux/arm64).
 ARG GOLANG_DIGEST=sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
-ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG DEBIAN_DIGEST=sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 FROM ${BASE_REGISTRY}/golang:1.27.4-trixie@${GOLANG_DIGEST} AS build
 

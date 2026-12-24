@@ -18,6 +18,23 @@ Tags are immutable. A fix is a new version.
 
 ---
 
+## v0.9.2
+
+**Date:** 2026-12-24
+**Previous release:** v0.9.1
+
+### Summary
+
+The pure-Python reference is python-snap7 3.9.0, and the base images are the current ones. The fixtures, the container contract and the behaviour of both servers on the wire are unchanged.
+
+### Changed
+
+- **python-snap7 3.8.0 to 3.9.0.** Its stock server now writes a single bit instead of the whole byte, refuses an out-of-range write as a whole, and reads the REAL, BIT and DINTEGER data lengths in bytes. The adapter answers Read Var and Write Var in its own handlers, so nothing changes on the wire; what the stock server does is updated in `docs/COMPATIBILITY.md`.
+- **Base images.** `debian:bookworm-slim` and `python:3.12-slim-bookworm` are pinned to their current digests.
+- **Own image.** The base images of the `otfabric` image are the current ones. It is not part of a release.
+
+---
+
 ## v0.9.1
 
 **Date:** 2026-12-14
