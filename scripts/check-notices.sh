@@ -28,9 +28,9 @@ require_grep THIRD_PARTY_NOTICES.md 'LGPL-3.0' "Snap7 LGPL notice present"
 require_grep THIRD_PARTY_NOTICES.md 'python-snap7' "python-snap7 notice present"
 require_grep THIRD_PARTY_NOTICES.md 'MIT' "python-snap7 MIT license mentioned"
 require_grep THIRD_PARTY_NOTICES.md 'f6ff90317ca5d54250f4dcd29209689a74e26d82' "Snap7 revision pinned in notices"
-require_grep THIRD_PARTY_NOTICES.md '3\.8\.0' "python-snap7 version pinned in notices"
-require_grep versions.yaml 'sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e' "debian base digest pinned"
-require_grep versions.yaml 'sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64' "python base digest pinned"
+require_grep THIRD_PARTY_NOTICES.md '3\.9\.0' "python-snap7 version pinned in notices"
+require_grep versions.yaml 'sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c' "debian base digest pinned"
+require_grep versions.yaml 'sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2' "python base digest pinned"
 require_grep SECURITY.md 'CRITICAL' "SECURITY.md defines release-blocking severity"
 
 if [[ "${fail}" -ne 0 ]]; then

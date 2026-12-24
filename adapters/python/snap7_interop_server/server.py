@@ -1,8 +1,10 @@
 """Interop-tuned python-snap7 Server subclass.
 
-Stock python-snap7 pads out-of-range reads and overwrites whole bytes on bit
-writes. This adapter aligns those surfaces with native Snap7 for fixture gates,
-for single-item and multi-item Read Var and Write Var jobs alike.
+This adapter answers Read Var and Write Var itself, single-item and multi-item
+jobs alike, so that the surfaces the fixtures gate match native Snap7: item
+codes, bit items, data lengths, and `0x0A` for a write to a read-only area.
+Stock python-snap7 up to 3.8.0 truncated out-of-range writes and overwrote the
+whole byte on a bit write; 3.9.0 no longer does.
 """
 
 from __future__ import annotations
